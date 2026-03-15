@@ -19,7 +19,7 @@ export function drawScene(ctx, game, assets) {
     return;
   }
 
-  ctx.clearRect(0, 0, W, ctx.canvas.height);
+  // drawBase covers all pixels via putImageData, so clearRect is unnecessary.
   drawBase(ctx, game.scroll);
   drawHomes(ctx, game.homes, assets);
   drawHazards(ctx, game.hazards, assets, game.elapsed);
