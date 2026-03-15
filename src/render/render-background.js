@@ -11,139 +11,212 @@ import {
 const HOUSE_VISUAL_SCALE = 2.0;
 // Negative tilts homes so the base rises toward the top-right, matching sidewalk perspective.
 const HOUSE_SPRITE_ROTATION_RAD = 0.10;
+const HOUSE_ROT_COS = Math.cos(HOUSE_SPRITE_ROTATION_RAD);
+const HOUSE_ROT_SIN = Math.sin(HOUSE_SPRITE_ROTATION_RAD);
 
-export function drawBase(ctx, scroll) {
+// Offscreen canvas cache for the background road/sidewalk/grass.
+// Only redraws when scroll changes by >= 1 pixel.
+let _bgCache = null;
+let _bgCacheCtx = null;
+let _bgCacheScroll = NaN;
+
+// Pre-parsed color constants for ImageData pixel writes (RGBA).
+const C_GRASS     = [0x2b, 0x81, 0x2e, 255];
+const C_DIRT      = [0x62, 0x4f, 0x3f, 255];
+const C_DIRT_ALT  = [0x8e, 0x75, 0x5f, 255];
+const C_SIDEWALK  = [0xbe, 0xbe, 0xbe, 255];
+const C_SIDE_LINE = [0x99, 0x99, 0x99, 255];
+const C_CURB_DARK = [0x44, 0x44, 0x44, 255];
+const C_CURB_MID  = [0x88, 0x88, 0x88, 255];
+const C_ROAD      = [0x1a, 0x1a, 0x1a, 255];
+const C_STRIPE    = [0xd6, 0xcf, 0x62, 255];
+const C_CROSS_EDGE = [0x8e, 0x8e, 0x8e, 255];
+const C_CROSS_ROAD = [0x2e, 0x2e, 0x2e, 255];
+const C_CROSS_DASH = [0xd8, 0xd8, 0xd8, 255];
+const C_CROSS_DARK = [0x17, 0x17, 0x17, 255];
+
+let _imgData = null;
+
+function setPixel(data, offset, c) {
+  data[offset]     = c[0];
+  data[offset + 1] = c[1];
+  data[offset + 2] = c[2];
+  data[offset + 3] = c[3];
+}
+
+function fillRow(data, y, x0, x1, c) {
+  const end = Math.min(x1, W);
+  for (let x = Math.max(0, x0); x < end; x++) {
+    const off = (y * W + x) << 2;
+    data[off]     = c[0];
+    data[off + 1] = c[1];
+    data[off + 2] = c[2];
+    data[off + 3] = c[3];
+  }
+}
+
+function _renderBase(ctx, scroll) {
+  if (!_imgData) {
+    _imgData = ctx.createImageData(W, H);
+  }
+  // Clear to opaque black — needed because cross-streets leave gaps.
+  const buf = new Uint32Array(_imgData.data.buffer);
+  buf.fill(0xFF000000);  // ABGR opaque black
+  const d = _imgData.data;
   const scrollPx = scroll;
 
-  for (let y = 0; y < H; y += 1) {
+  for (let y = 0; y < H; y++) {
     const lane = laneAt(y);
     const si = Math.max(0, lane.siL);
     const houseL = Math.max(0, si - 40);
     const crossPhase = wrapMod(y + scrollPx, CROSS_STREET_PERIOD);
     const inCrossStreet = crossPhase < CROSS_STREET_HEIGHT;
-    const crossEdge = inCrossStreet && (crossPhase < 2 || crossPhase >= CROSS_STREET_HEIGHT - 2);
 
     if (inCrossStreet) {
+      const crossEdge = crossPhase < 2 || crossPhase >= CROSS_STREET_HEIGHT - 2;
       const crossRight = Math.min(W, Math.round(lane.rL + lane.rw * 0.2));
-      ctx.fillStyle = crossEdge ? '#8e8e8e' : '#2e2e2e';
-      ctx.fillRect(0, y, crossRight, 1);
+      fillRow(d, y, 0, crossRight, crossEdge ? C_CROSS_EDGE : C_CROSS_ROAD);
 
       if (!crossEdge && crossPhase > 5 && crossPhase < CROSS_STREET_HEIGHT - 5) {
-        const dash = wrapMod(crossPhase - 6, 12) < 6;
-        if (dash) {
-          ctx.fillStyle = '#d8d8d8';
-          ctx.fillRect(Math.max(0, lane.siL + 3), y, Math.max(0, lane.sw - 6), 1);
+        if (wrapMod(crossPhase - 6, 12) < 6) {
+          fillRow(d, y, Math.max(0, lane.siL + 3), Math.max(0, lane.siL + 3) + Math.max(0, lane.sw - 6), C_CROSS_DASH);
         }
       }
 
       if (lane.rL < W) {
-        ctx.fillStyle = '#171717';
-        ctx.fillRect(Math.max(0, lane.rL), y, W - Math.max(0, lane.rL), 1);
+        fillRow(d, y, Math.max(0, lane.rL), W, C_CROSS_DARK);
         if (crossPhase > 4 && crossPhase < CROSS_STREET_HEIGHT - 4) {
           const stopX = lane.rL + Math.floor(lane.rw * 0.18);
-          ctx.fillStyle = '#d6cf62';
-          ctx.fillRect(stopX, y, 2, 1);
+          fillRow(d, y, stopX, stopX + 2, C_STRIPE);
         }
       }
       continue;
     }
 
+    // Grass
     if (si > 0) {
-      ctx.fillStyle = '#2b812e';
-      ctx.fillRect(0, y, si, 1);
+      fillRow(d, y, 0, si, C_GRASS);
     }
 
-    ctx.fillStyle = '#624f3f';
-    ctx.fillRect(houseL, y, Math.max(0, si - houseL), 1);
+    // Dirt/house ground
+    const dirtColor = wrapMod(y + scroll * 0.5, 30) < 2 ? C_DIRT_ALT : C_DIRT;
+    fillRow(d, y, houseL, si, dirtColor);
 
-    if (wrapMod(y + scroll * 0.5, 30) < 2) {
-      ctx.fillStyle = '#8e755f';
-      ctx.fillRect(houseL, y, Math.max(0, si - houseL), 1);
+    // Sidewalk
+    const sideColor = wrapMod(y + scroll, 48) < 1 ? C_SIDE_LINE : C_SIDEWALK;
+    fillRow(d, y, si, si + lane.sw, sideColor);
+
+    // Curb
+    const cL = lane.cL;
+    if (cL >= 0 && cL < W) {
+      setPixel(d, (y * W + cL) << 2, C_CURB_DARK);
+    }
+    if (cL + 1 >= 0 && cL + 1 < W) {
+      setPixel(d, (y * W + cL + 1) << 2, C_CURB_MID);
+    }
+    if (cL + 2 >= 0 && cL + 2 < W) {
+      setPixel(d, (y * W + cL + 2) << 2, C_CURB_MID);
+    }
+    if (cL + 3 >= 0 && cL + 3 < W) {
+      setPixel(d, (y * W + cL + 3) << 2, C_CURB_DARK);
     }
 
-    ctx.fillStyle = '#bebebe';
-    ctx.fillRect(si, y, lane.sw, 1);
-
-    if (wrapMod(y + scroll, 48) < 1) {
-      ctx.fillStyle = '#999';
-      ctx.fillRect(si, y, lane.sw, 1);
-    }
-
-    ctx.fillStyle = '#444';
-    ctx.fillRect(lane.cL, y, 1, 1);
-    ctx.fillStyle = '#888';
-    ctx.fillRect(lane.cL + 1, y, 2, 1);
-    ctx.fillStyle = '#444';
-    ctx.fillRect(lane.cL + 3, y, 1, 1);
-
+    // Road
     if (lane.rL < W) {
-      ctx.fillStyle = '#1a1a1a';
-      ctx.fillRect(Math.max(0, lane.rL), y, W - Math.max(0, lane.rL), 1);
-      const stripeX = lane.rL + lane.rw * 0.52;
+      fillRow(d, y, Math.max(0, lane.rL), W, C_ROAD);
       if (wrapMod(y + scroll * 1.5, 52) < 18) {
-        ctx.fillStyle = '#d6cf62';
-        ctx.fillRect(stripeX, y, 2, 1);
+        const stripeX = Math.round(lane.rL + lane.rw * 0.52);
+        fillRow(d, y, stripeX, stripeX + 2, C_STRIPE);
       }
     }
   }
+
+  ctx.putImageData(_imgData, 0, 0);
 }
 
+export function drawBase(ctx, scroll) {
+  const roundedScroll = Math.floor(scroll);
+  if (_bgCache && _bgCacheScroll === roundedScroll) {
+    ctx.drawImage(_bgCache, 0, 0);
+    return;
+  }
+  if (!_bgCache) {
+    _bgCache = document.createElement('canvas');
+    _bgCache.width = W;
+    _bgCache.height = H;
+    _bgCacheCtx = _bgCache.getContext('2d');
+    _bgCacheCtx.imageSmoothingEnabled = false;
+  }
+  _renderBase(_bgCacheCtx, scroll);
+  _bgCacheScroll = roundedScroll;
+  ctx.drawImage(_bgCache, 0, 0);
+}
+
+function pickSprite(pool, seed, fallbackIndex = 0) {
+  if (!pool || pool.length === 0) {
+    return null;
+  }
+  let idx = fallbackIndex;
+  if (Number.isFinite(seed)) {
+    idx = Math.floor(seed * pool.length);
+  }
+  idx = ((idx % pool.length) + pool.length) % pool.length;
+  return pool[idx];
+}
+
+// Reusable buffer for draw-order sorting (avoids allocating a new array each frame).
+const _homeSortBuf = [];
+
+const palettes = [
+  {
+    front: '#d72626',
+    side: '#b51e1e',
+    brick: '#8f1a1a',
+    roof: '#0b0b0d',
+    shingle: '#ececec',
+    trim: '#f1f1f1',
+    glass: '#0f1015',
+    bed: '#0b0b0b',
+    flower: '#ef4a2f',
+    shrub: '#2aba45',
+    fence: '#1f6b29',
+  },
+  {
+    front: '#cc2d1f',
+    side: '#ad2317',
+    brick: '#841c14',
+    roof: '#111112',
+    shingle: '#dbdbdb',
+    trim: '#efefef',
+    glass: '#121317',
+    bed: '#0d0d0d',
+    flower: '#f0553b',
+    shrub: '#29ba43',
+    fence: '#1f6b29',
+  },
+  {
+    front: '#d2322a',
+    side: '#b72822',
+    brick: '#861f19',
+    roof: '#101011',
+    shingle: '#e6e6e6',
+    trim: '#f4f4f4',
+    glass: '#101117',
+    bed: '#0c0c0c',
+    flower: '#eb4835',
+    shrub: '#2fbf47',
+    fence: '#1f6b29',
+  },
+];
+
 export function drawHomes(ctx, homes, assets) {
-  const ordered = [...homes].sort((a, b) => a.y - b.y);
+  // Copy into a reusable array for draw-order sorting, so we don't
+  // mutate the game-state array (spawn logic relies on insertion order).
+  _homeSortBuf.length = homes.length;
+  for (let i = 0; i < homes.length; i++) _homeSortBuf[i] = homes[i];
+  _homeSortBuf.sort((a, b) => a.y - b.y);
   const housePack = assets && assets.houseSprites;
   const hasSpriteHomes = Boolean(housePack && housePack.ready && housePack.regular.length > 0);
-  const pickSprite = (pool, seed, fallbackIndex = 0) => {
-    if (!pool || pool.length === 0) {
-      return null;
-    }
-    let idx = fallbackIndex;
-    if (Number.isFinite(seed)) {
-      idx = Math.floor(seed * pool.length);
-    }
-    idx = ((idx % pool.length) + pool.length) % pool.length;
-    return pool[idx];
-  };
-  const palettes = [
-    {
-      front: '#d72626',
-      side: '#b51e1e',
-      brick: '#8f1a1a',
-      roof: '#0b0b0d',
-      shingle: '#ececec',
-      trim: '#f1f1f1',
-      glass: '#0f1015',
-      bed: '#0b0b0b',
-      flower: '#ef4a2f',
-      shrub: '#2aba45',
-      fence: '#1f6b29',
-    },
-    {
-      front: '#cc2d1f',
-      side: '#ad2317',
-      brick: '#841c14',
-      roof: '#111112',
-      shingle: '#dbdbdb',
-      trim: '#efefef',
-      glass: '#121317',
-      bed: '#0d0d0d',
-      flower: '#f0553b',
-      shrub: '#29ba43',
-      fence: '#1f6b29',
-    },
-    {
-      front: '#d2322a',
-      side: '#b72822',
-      brick: '#861f19',
-      roof: '#101011',
-      shingle: '#e6e6e6',
-      trim: '#f4f4f4',
-      glass: '#101117',
-      bed: '#0c0c0c',
-      flower: '#eb4835',
-      shrub: '#2fbf47',
-      fence: '#1f6b29',
-    },
-  ];
 
   const drawWindow = (x, y, w, h, unit, palette) => {
     const px = Math.round(x);
@@ -197,7 +270,7 @@ export function drawHomes(ctx, homes, assets) {
     }
   };
 
-  for (const home of ordered) {
+  for (const home of _homeSortBuf) {
     const palette = palettes[home.style % palettes.length];
     const g = homeGeometry(home);
 
@@ -220,11 +293,9 @@ export function drawHomes(ctx, homes, assets) {
         const houseNudge = Math.round(60 * g.s); // increase to move closer
         const anchorX = Math.round(lane.siL - sidewalkGap + houseNudge);
         const anchorY = Math.round(g.baseY + 1 * g.s);
-        ctx.save();
-        ctx.translate(anchorX, anchorY);
-        ctx.rotate(HOUSE_SPRITE_ROTATION_RAD);
+        ctx.setTransform(HOUSE_ROT_COS, HOUSE_ROT_SIN, -HOUSE_ROT_SIN, HOUSE_ROT_COS, anchorX, anchorY);
         ctx.drawImage(sprite, -drawW, -drawH, drawW, drawH);
-        ctx.restore();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
         drawWalkway(home, g, g.doorX);
         drawFence(home, g, palette);
         continue;
@@ -250,22 +321,26 @@ export function drawHomes(ctx, homes, assets) {
     ctx.fillRect(g.frontX + g.houseW * 0.74, frontTop + unit, g.sideWidth, frontH - unit);
 
     ctx.fillStyle = palette.brick;
+    ctx.beginPath();
     for (let yy = frontTop + unit; yy < g.baseY - unit; yy += unit * 2) {
       const rowOffset = Math.floor((yy - frontTop) / (unit * 2)) % 2 === 0 ? 0 : unit;
       for (let xx = g.frontX + unit + rowOffset; xx < g.frontX + g.houseW - unit; xx += unit * 3) {
-        ctx.fillRect(Math.round(xx), Math.round(yy), unit, unit);
+        ctx.rect(Math.round(xx), Math.round(yy), unit, unit);
       }
     }
+    ctx.fill();
 
     ctx.fillStyle = palette.front;
     ctx.fillRect(wingX, wingTop, wingW, wingH);
     ctx.fillStyle = palette.brick;
+    ctx.beginPath();
     for (let yy = wingTop + unit; yy < g.baseY - unit; yy += unit * 2) {
       const rowOffset = Math.floor((yy - wingTop) / (unit * 2)) % 2 === 0 ? 0 : unit;
       for (let xx = wingX + unit + rowOffset; xx < wingX + wingW - unit; xx += unit * 3) {
-        ctx.fillRect(Math.round(xx), Math.round(yy), unit, unit);
+        ctx.rect(Math.round(xx), Math.round(yy), unit, unit);
       }
     }
+    ctx.fill();
 
     const roofMain = [
       [g.frontX - 6 * g.s, frontTop + unit],
@@ -287,13 +362,15 @@ export function drawHomes(ctx, homes, assets) {
     const roofMaxX = g.frontX + g.houseW + g.sideWidth;
     const roofMinY = frontTop - g.roofH + unit;
     const roofMaxY = frontTop + unit;
+    ctx.beginPath();
     for (let yy = roofMinY; yy < roofMaxY; yy += unit * 2) {
       const row = Math.floor((yy - roofMinY) / (unit * 2));
       const offset = (row % 2) * unit;
       for (let xx = roofMinX + offset; xx < roofMaxX; xx += unit * 3) {
-        ctx.fillRect(Math.round(xx), Math.round(yy), unit * 1.3, unit * 0.7);
+        ctx.rect(Math.round(xx), Math.round(yy), unit * 1.3, unit * 0.7);
       }
     }
+    ctx.fill();
 
     const roofWing = [
       [wingX - 4 * g.s, wingTop + unit],
@@ -352,13 +429,15 @@ export function drawHomes(ctx, homes, assets) {
     drawWalkway(home, g, doorX + doorW * 0.45);
 
     ctx.fillStyle = palette.flower;
+    ctx.beginPath();
     for (let k = 0; k < 9; k += 1) {
       const fx = g.frontX + 4 * g.s + k * (5 * g.s);
-      ctx.fillRect(fx, bedY + 2 * g.s, 2 * g.s, 2 * g.s);
+      ctx.rect(fx, bedY + 2 * g.s, 2 * g.s, 2 * g.s);
       if (k % 2 === 0) {
-        ctx.fillRect(fx + 2 * g.s, bedY + 4 * g.s, 2 * g.s, 2 * g.s);
+        ctx.rect(fx + 2 * g.s, bedY + 4 * g.s, 2 * g.s, 2 * g.s);
       }
     }
+    ctx.fill();
     ctx.fillStyle = palette.shrub;
     ctx.fillRect(g.frontX + g.houseW * 0.58, bedY + 2 * g.s, 4 * g.s, 3 * g.s);
     ctx.fillRect(g.frontX + g.houseW * 0.68, bedY + 2 * g.s, 4 * g.s, 3 * g.s);

@@ -164,6 +164,7 @@ export function drawPapers(ctx, papers) {
 }
 
 export function drawPops(ctx, pops) {
+  if (pops.length === 0) return;
   ctx.font = '10px monospace';
   ctx.textAlign = 'center';
 
