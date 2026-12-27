@@ -35,3 +35,26 @@ test("three landmarks reserve outer lots away from subscriber paths and swangas 
  assert.equal(new Set(cars.map(c=>c.art)).size,2);
  assert.ok(cars.every(c=>c.direction==="same"&&!c.movement));
 });
+
+test("edition surprises keep a 15-item unique rotation with a signed railroad crossing",()=>{
+ const kinds=route.EDITION_HAZARDS;
+ assert.equal(kinds.length,15);
+ assert.equal(new Set(kinds).size,15);
+ assert.equal(kinds[1],"train");
+ const h=route.createEditionHazard("train");
+ assert.equal(h.at-h.warningAt,4);
+ assert.ok(!route.editionHazardPose(h,h.warningAt-.01).warning);
+ assert.ok(route.editionHazardPose(h,h.warningAt).warning);
+ const before=route.editionHazardPose(h,h.at-.5), center=route.editionHazardPose(h,h.at), after=route.editionHazardPose(h,h.at+.5);
+ assert.equal(h.name,"TRAIN CROSSING");
+ assert.equal(center.x,320);
+ assert.ok(before.x<center.x&&center.x<after.x);
+ for(const [time,pose] of [[h.at-.5,before],[h.at,center],[h.at+.5,after]] as const){
+   assert.equal(pose.y,route.railroadCrossingY(h,time));
+   assert.equal(pose.angle,Math.PI/2);
+ }
+ assert.equal(center.width,h.halfDepth*2);
+ assert.equal(center.height,h.halfWidth*2);
+ assert.ok(route.editionHazardPose(h,h.at-3).x<-h.halfWidth);
+ assert.ok(route.editionHazardPose(h,h.at+3).x>640+h.halfWidth);
+});

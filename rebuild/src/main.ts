@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import "./styles.css";
-import { TitleAudio } from "./title-audio.ts";
+import { TitleAudio, type MusicCue } from "./title-audio.ts";
+import { drawRailroad } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
@@ -48,11 +49,11 @@ function briefing() {
   get("start").onclick = start;
 }
 function cutscene(mode: "story-arrest" | "story-arrival") {
-  clearInput(); audio.stop(); notice.textContent = "";
+  clearInput(); notice.textContent = "";
   const arrest = mode === "story-arrest";
   panel.classList.add("story-panel");
   overlay.classList.add("story-overlay");
-  panel.innerHTML = `<div class="story-frame cutscene-frame ${arrest?"arrest-frame":"arrival-frame"}"><img src="${artBase}${arrest?"tito-stop":"tito-detention"}.webp" alt="${arrest?"Illustrated roadside encounter; the bicycle and newspapers lie beside the stopped delivery rider.":"Illustrated arrival at Dilley, Texas; the rider is escorted to the facility."}">${arrest?'<span class="roof-light blue" aria-hidden="true"></span><span class="roof-light red" aria-hidden="true"></span><span class="loose-paper" aria-hidden="true"></span>':'<span class="flag-ripple flag-us" aria-hidden="true"></span><span class="flag-ripple flag-tx" aria-hidden="true"></span><span class="tear" aria-hidden="true"></span>'}</div><div class="scene-caption" role="status">${arrest?"HOUSTON • ROADSIDE STOP":"DILLEY • ARRIVAL"}</div>`;
+  panel.innerHTML = `<div class="story-frame cutscene-frame ${arrest?"arrest-frame":"arrival-frame"}"><img src="${artBase}${arrest?"tito-stop":"tito-detention"}.webp" alt="${arrest?"Illustrated roadside encounter; the bicycle and newspapers lie beside the stopped delivery rider.":"Illustrated arrival at Dilley, Texas; the rider is escorted to the facility."}">${arrest?'<span class="roof-light blue" aria-hidden="true"></span><span class="roof-light red" aria-hidden="true"></span><span class="loose-paper" aria-hidden="true"></span>':'<span class="flag-ripple flag-us" aria-hidden="true"></span><span class="flag-ripple flag-tx" aria-hidden="true"></span><span class="tear" aria-hidden="true"></span><span class="tear tear-secondary" aria-hidden="true"></span>'}</div><div class="scene-caption" role="status">${arrest?"HOUSTON • ROADSIDE STOP":"DILLEY • ARRIVAL"}</div>`;
   overlay.classList.remove("hidden");
 }
 
@@ -100,6 +101,7 @@ function start() {
   clearInput();
   audio.stop(); resetPanelStyle();
   sim.start(config.startingLives);
+  void audio.start("route").catch(()=>{});
   overlay.classList.add("hidden");
   notice.textContent = "";
   hint.textContent =
@@ -118,6 +120,7 @@ function showTitle() {
 function setPaused() {
   if (sim.mode === "playing") {
     sim.pause();
+    audio.stop();
     clearInput();
     resetPanelStyle();
     panel.innerHTML =
@@ -204,9 +207,14 @@ window.addEventListener("blur", () => {
   else clearInput();
 });
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden && sim.mode === "playing") setPaused();
+  if (document.hidden) {
+    if(sim.mode==="playing")setPaused();
+    audio.stop();
+  }else if(sim.mode==="title"&&menuStage==="opening")void audio.start("title").catch(()=>{});
+  else if(sim.mode==="story-arrest"||sim.mode==="story-arrival")void audio.start("sad").catch(()=>{});
+  else if(sim.mode==="story-stop")void audio.start("pursuit").catch(()=>{});
 });
-window.addEventListener("pagehide", clearInput);
+window.addEventListener("pagehide", ()=>{clearInput();audio.stop();});
 window.addEventListener("orientationchange", clearInput);
 const full=get<HTMLButtonElement>("fullscreen");
 const shell=document.querySelector<HTMLElement>(".shell")!;
@@ -247,6 +255,7 @@ class RouteScene extends Phaser.Scene {
   private paths!: Phaser.GameObjects.Graphics;
   private lots!: Phaser.GameObjects.Graphics;
   private junctionMarkings!: Phaser.GameObjects.Graphics;
+  private railroad!: Phaser.GameObjects.Graphics;
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
   private scenery: { sprite: Phaser.GameObjects.Image; at: number }[] = [];
@@ -263,7 +272,8 @@ class RouteScene extends Phaser.Scene {
     string,
     { sprite: Phaser.GameObjects.Image; warning: Phaser.GameObjects.Text }
   >();
-  private storySUV!: Phaser.GameObjects.Image;
+  private storySUVs: Phaser.GameObjects.Image[]=[];
+  private musicCue: MusicCue|null=null;
   private storyLights!: Phaser.GameObjects.Graphics;
   private lastStoryStage: string | null = null;
   private special!: Phaser.GameObjects.Image;
@@ -343,6 +353,7 @@ class RouteScene extends Phaser.Scene {
       this.junctions.push({at:j.at,road});
     }
     this.junctionMarkings=this.add.graphics().setDepth(.8);
+    this.railroad=this.add.graphics().setDepth(.9);
     this.marker = this.add.graphics().setDepth(4);
     const banner = this.add
       .text(12, 8, "06:00 AM  /  HOUSTON", {
@@ -414,7 +425,7 @@ class RouteScene extends Phaser.Scene {
           .setDepth(6),
       });
     }
-    this.storySUV = this.add.image(0,0,"story-suv").setDisplaySize(48,66).setDepth(6.6).setVisible(false);
+    this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(48,66).setDepth(6.6).setVisible(false));
     this.storyLights = this.add.graphics().setDepth(6.7);
     this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
@@ -440,6 +451,7 @@ class RouteScene extends Phaser.Scene {
     hud();
   }
   update(_time: number, dtMs: number) {
+    sim.setStoryViewport(cameraBottom-this.scale.gameSize.height,cameraBottom);
     if (
       sim.mode === "playing" &&
       (this.lastMode === "title" || this.lastMode === "results")
@@ -496,6 +508,11 @@ class RouteScene extends Phaser.Scene {
       this.noticeUntil=0;
     }
     if (sim.mode === "results" && this.lastMode !== "results") results();
+    // Music is opt-in from the title gesture, and changes with the actual story phase.
+    if(sim.mode!=="title"){
+      const next:MusicCue|null=document.hidden?null:sim.mode==="story-arrest"||sim.mode==="story-arrival"?"sad":sim.mode==="story-stop"||sim.mode==="playing"&&sim.storyApproaching?"pursuit":sim.mode==="playing"?"route":null;
+      if(next!==this.musicCue){this.musicCue=next;if(next)void audio.start(next).catch(()=>{});else audio.stop();}
+    }else this.musicCue=null;
     this.lastMode = sim.mode;
     hud();
     const viewHeight=this.scale.gameSize.height;
@@ -569,6 +586,7 @@ class RouteScene extends Phaser.Scene {
         this.junctionMarkings.fillRect(449,yy,18,9);
       }
     }
+    if(sim.mode==="title")this.railroad.clear();else drawRailroad(this.railroad,sim.editionHazard,t,viewTop,viewBottom,W);
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
       p.sprite.setY(Math.round(y)).setVisible(y>viewTop-95 && y<viewBottom+100);
@@ -643,11 +661,15 @@ class RouteScene extends Phaser.Scene {
         .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
         .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
     }
-    const story = sim.storyPose();
-    this.storySUV.setVisible(story.visible).setPosition(story.x,story.y).setAngle(story.angle);
+    const story = sim.storyPose(), storyPoses=sim.storyPoses();
     this.storyLights.clear();
-    if (story.visible && story.light && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      this.storyLights.fillStyle(story.light==="blue"?0x76c8ff:0xf36754, .95).fillRect(story.x+(story.light==="blue"?-15:3), story.y-13,12,4);
+    for(const [i,suv] of this.storySUVs.entries()){
+      const p=storyPoses[i];
+      const visible=!!p&&p.y>viewTop-40&&p.y<viewBottom+40;
+      suv.setVisible(visible);if(!p)continue;
+      suv.setPosition(p.x,p.y).setAngle(p.angle);
+      if(visible&&p.light&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
+        this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-15:3),p.y-13,12,4);
     }
     if (story.stage === "horn" && this.lastStoryStage !== "horn") audio.horn();
     this.lastStoryStage = story.stage;
@@ -658,9 +680,10 @@ class RouteScene extends Phaser.Scene {
       .setPosition(special.x,special.y-special.altitude);
     this.specialShadow.setVisible(specialVisible).setPosition(special.x,special.y)
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
-    this.specialWarning.setVisible(specialVisible && special.warning)
-      .setText(surprise.name.toUpperCase()+"!")
-      .setPosition(Math.max(100,Math.min(W-100,special.x)),Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
+    const railWarning=surprise.kind==="train"&&special.warning&&sim.mode!=="title";
+    this.specialWarning.setVisible(railWarning||(specialVisible&&special.warning))
+      .setText(railWarning?"RAILROAD CROSSING AHEAD!":surprise.name.toUpperCase()+"!")
+      .setPosition(railWarning?W/2:Math.max(100,Math.min(W-100,special.x)),railWarning?viewTop+48:Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;
       this.bundles[i]

@@ -140,14 +140,20 @@ const SPECIAL:Record<EditionHazardKind,[string,number,number,number]> = {
 };
 export function createEditionHazard(kind:EditionHazardKind):EditionHazard{
  const [name,halfWidth,halfDepth,clearance]=SPECIAL[kind];
- return {kind,name,at:15,warningAt:12.9,halfWidth,halfDepth,clearance};
+ // A track in the gap between the Astrodome lot and the preceding block.
+ const at=kind==="train"?14:15;
+ return {kind,name,at,warningAt:kind==="train"?at-4:12.9,halfWidth,halfDepth,clearance};
+}
+/** The world-aligned railroad bed uses the same scrolling axis as the train. */
+export function railroadCrossingY(h:EditionHazard,time:number){
+ return 315+(time-h.at)*90;
 }
 export function editionHazardPose(h:EditionHazard,time:number){
  const k=time-h.at, visible=Math.abs(k)<3.1, warning=time>=h.warningAt&&k<.5;
  let x=320,y=315+k*100,angle=Math.PI,altitude=0;
  switch(h.kind){
   case "gullwing": y=315+k*165;break;
-  case "train": x=290+k*100;y=315+k*90;angle=Math.PI/2;break;
+  case "train": x=320+k*180;y=railroadCrossingY(h,time);angle=Math.PI/2;break;
   case "semi": y=315+k*130;break;
   case "ufo": x=320+Math.sin(k*1.6)*24;y=315+k*106;altitude=12;angle=0;break;
   case "birds": x=320+Math.sin(k*3)*28;y=315+k*170;altitude=10;break;

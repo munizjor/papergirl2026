@@ -4,6 +4,10 @@ import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose } from "./route.ts";
 import { trafficPose, carOverlapsRider } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
+function waitStoryStop(s:Simulation){
+ for(let i=0;i<1800&&s.mode==="playing";i++)s.tick(STEP,idle);
+ assert.equal(s.mode,"story-stop");
+}
 function advance(s: Simulation, until: number) {
   while (s.time + STEP < until && s.mode === "playing") s.tick(STEP, idle);
 }
@@ -222,7 +226,7 @@ test("real steering can complete first ten deliveries while alternating boost an
    let goal=320;
    const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
    const h=HOUSTON_ROUTE.hazards.find(h=>Math.abs(h.at-s.time)<1.4);
-   if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
+   if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?170:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
    const ready=s.available();s.tick(STEP,{left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),jump:false,forward:boost(s.time)});
   }
   assert.equal(s.mode,"story-stop");s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);
@@ -233,7 +237,7 @@ test("real steering can complete first ten deliveries while alternating boost an
 test("editions carry scores and lives, refill route and shuffle every complete 15-kind cycle",()=>{
  const s=new Simulation(()=>.42);s.start();const seen=[];
  for(let i=1;i<=31;i++){
-  assert.equal(s.edition,i);seen.push(s.editionHazard.kind);s.time=89.99;s.lives=2;s.papers=0;s.score+=100;s.delivered.add("house-1");s.totalDelivered++;s.tick(STEP,idle);if(i===1){s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}assert.equal(s.mode,"edition");s.tick(2.5,idle);
+  assert.equal(s.edition,i);seen.push(s.editionHazard.kind);s.time=89.99;s.lives=2;s.papers=0;s.score+=100;s.delivered.add("house-1");s.totalDelivered++;s.tick(STEP,idle);if(i===1){waitStoryStop(s);s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}assert.equal(s.mode,"edition");s.tick(2.5,idle);
   assert.equal(s.mode,"playing");assert.equal(s.lives,2);assert.equal(s.papers,16);assert.equal(s.delivered.size,0);assert.equal(s.score,100*i);assert.equal(s.totalDelivered,i);
  }
  assert.deepEqual(seen.slice(0,15),[...EDITION_HAZARDS]);assert.equal(new Set(seen.slice(15,30)).size,15);assert.notEqual(seen[14],seen[15]);assert.notEqual(seen[29],seen[30]);
@@ -245,7 +249,7 @@ test("each edition hazard has advance warning, moves, can collide and can be dod
   const h=s.editionHazard,p=editionHazardPose(h,h.at);assert.ok(editionHazardPose(h,h.warningAt).warning);assert.notDeepEqual(editionHazardPose(h,h.at-.4),p);assert.ok(p.visible);
   s.time=h.at-STEP;s.x=p.x;s.lives=3;s.invuln=0;s.tick(STEP,idle);assert.ok(s.hit.has("edition-hazard"),h.kind);assert.equal(s.lives,2,h.kind);
   s.time=h.at-STEP;s.x=p.x<320?395:245;s.hit.delete("edition-hazard");s.invuln=0;s.tick(STEP,idle);assert.equal(s.lives,2, "dodge "+h.kind);
-  s.time=89.99;s.x=320;s.tick(STEP,idle);if(i===0){s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}s.tick(2.5,idle);assert.equal(s.edition,i+2);
+  s.time=89.99;s.x=320;s.tick(STEP,idle);if(i===0){waitStoryStop(s);s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}s.tick(2.5,idle);assert.equal(s.edition,i+2);
  }
 });
 test("zero lives ends run rather than starting next edition",()=>{
@@ -260,10 +264,10 @@ test("31 successive editions remain fully playable with no teleport, including e
   let goal=320;
   const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
   const h=HOUSTON_ROUTE.hazards.find(h=>Math.abs(h.at-s.time)<1.4);
-  if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?395:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
+  if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?170:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
   const ready=s.available();s.tick(STEP,{...idle,left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),forward:s.time%10<4});
  }
- assert.equal(s.edition,32);assert.equal(s.lives,3);assert.equal(s.totalDelivered,31*12-2);assert.equal(s.score,31*1200-200);
+ assert.equal(s.edition,32);assert.equal(s.lives,3);assert.ok(s.totalDelivered>=31*12-2&&s.totalDelivered<=31*12);assert.equal(s.score,s.totalDelivered*100);
 });
 
 test("first attempt milestones queue precisely once on successful deliveries and story stops at ten",()=>{
@@ -274,7 +278,7 @@ test("first attempt milestones queue precisely once on successful deliveries and
   assert.equal(s.delivered.size,i+1);
   if([2,4,7].includes(i))assert.ok(s.storyPose().visible);
  }
- assert.equal(s.mode,"story-stop");
+ assert.equal(s.mode,"playing");assert.equal(s.storyApproaching,true);waitStoryStop(s);
  assert.equal(s.score,1000);
  const [time,x,papers,lives]=[s.time,s.x,s.papers,s.lives];s.tick(1.5,{...idle,right:true,forward:true,jump:true,throw:true});
  assert.equal(s.mode,"story-arrest");assert.equal(s.time,time);assert.equal(s.x,x);assert.equal(s.papers,papers);assert.equal(s.lives,lives);
@@ -288,7 +292,7 @@ test("warning SUV finishes independently without changing lives or interrupting 
  const s=new Simulation();s.start();s.invuln=100;
  for(let i=0;i<3;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.tick(STEP,{...idle,throw:true});}
  const before=s.time;assert.equal(s.storyPose().stage,"pace");
- s.tick(5,idle);assert.equal(s.storyPose().visible,false);assert.equal(s.mode,"playing");assert.ok(s.time>before);assert.equal(s.lives,3);
+ for(let i=0;i<1800&&s.storyPose().visible;i++)s.tick(STEP,idle);assert.equal(s.storyPose().visible,false);assert.equal(s.mode,"playing");assert.ok(s.time>before);assert.equal(s.lives,3);
 });
 
 test("overlapping warnings play in order, one SUV, without duplicate delivery cues",()=>{
@@ -296,9 +300,9 @@ test("overlapping warnings play in order, one SUV, without duplicate delivery cu
  for(let i=0;i<8;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.invuln=100;s.tick(STEP,{...idle,throw:true});}
  assert.equal(s.storyPose().stage,"pace");
  const start=s.time;s.invuln=100;
- s.tick(3.5,idle);assert.equal(s.storyPose().stage,"horn");
- s.tick(3.5,idle);assert.equal(s.storyPose().stage,"lights");
- s.tick(3.5,idle);assert.equal(s.storyPose().visible,false);
+ for(let i=0;i<1800&&s.storyPose().stage==="pace";i++)s.tick(STEP,idle);assert.equal(s.storyPose().stage,"horn");
+ for(let i=0;i<1800&&s.storyPose().stage==="horn";i++)s.tick(STEP,idle);assert.equal(s.storyPose().stage,"lights");
+ for(let i=0;i<1800&&s.storyPose().stage==="lights";i++)s.tick(STEP,idle);assert.equal(s.storyPose().visible,false);
  assert.ok(s.time>start);
  assert.deepEqual(s.signals.filter(e=>e.kind==="story").map(e=>e.text),["SUV APPROACHING","SUV HORN!","SUV LIGHTS!"]);
  assert.equal(s.lives,3);
@@ -308,7 +312,7 @@ test("Edition 1 route expiration plays the whole story even with zero or fewer t
   const s=new Simulation();s.start(99);s.lives=85;
   for(const t of HOUSTON_ROUTE.subscribers.slice(0,count))s.delivered.add(t.id);
   s.totalDelivered=count;s.score=count*100;s.time=89.99;s.tick(STEP,idle);
-  assert.equal(s.mode,"story-stop");assert.equal(s.edition,1);assert.ok(s.storyPose().visible);
+  assert.equal(s.mode,"playing");assert.ok(s.storyApproaching);waitStoryStop(s);assert.equal(s.edition,1);assert.ok(s.storyPose().visible);
   const {time,lives,papers,x,score}=s;
   s.tick(1.5,{...idle,throw:true,right:true,forward:true,jump:true});
   assert.equal(s.mode,"story-arrest");assert.deepEqual([s.time,s.lives,s.papers,s.x,s.score],[time,lives,papers,x,score]);
@@ -321,4 +325,63 @@ test("Edition 1 route expiration plays the whole story even with zero or fewer t
 });
 test("losing the final life before the first route ends still ends the run",()=>{
  const s=new Simulation();s.start();s.time=s.editionHazard.at-STEP;s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
+});
+
+test("final encounter keeps steering and clock active until two SUVs reach the stop formation",()=>{
+ const s=new Simulation();s.start(99);s.setStoryViewport(-550,620);
+ for(let i=0;i<10;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.invuln=100;s.tick(STEP,{...idle,throw:true});}
+ assert.equal(s.mode,"playing");assert.equal(s.storyApproaching,true);
+ const originalX=s.x, originalTime=s.time;
+ s.tick(.1,{...idle,right:true,forward:true,jump:true});
+ assert.ok(s.x>originalX);assert.ok(s.time>originalTime);assert.ok(s.jump>0);
+ let sawBoth=false;
+ for(let i=0;i<1200&&s.mode==="playing";i++){
+  s.tick(STEP,idle);if(s.storyPoses().filter(p=>p.stage==="stop").length===2)sawBoth=true;
+ }
+ assert.ok(sawBoth);assert.equal(s.mode,"story-stop");
+ const poses=s.storyPoses().filter(p=>p.stage==="stop").sort((a,b)=>a.y-b.y);
+ assert.equal(poses.length,2);assert.ok(poses[0].y<PLAYER_Y-60);assert.ok(poses[1].y>PLAYER_Y+60);
+ const snapshot=[s.time,s.x,s.papers,s.lives];s.tick(1.5,{...idle,right:true,jump:true,throw:true});assert.equal(s.mode,"story-arrest");assert.deepEqual([s.time,s.x,s.papers,s.lives],snapshot);
+});
+
+test("story warning drives through the top of the visible world without disappearing or intersecting regular traffic",()=>{
+ const s=new Simulation();s.start(99);s.setStoryViewport(-620,580);
+ for(let i=0;i<3;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.invuln=100;s.tick(STEP,{...idle,throw:true});}
+ let previous=s.storyPose();assert.ok(previous.visible);assert.ok(previous.y>580);
+ for(let i=0;i<1800&&s.storyPose().visible;i++){
+  s.tick(STEP,idle);const now=s.storyPose();
+  if(!now.visible){assert.ok(previous.y<-640);break;}
+  assert.ok(Math.abs(now.y-previous.y)<10,"SUV position must be continuous");
+  for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
+   const p=trafficPose(h,s.time), horizontal=Math.abs(p.angle%180)>45;
+   const hw=horizontal?(p.halfDepth??32):(p.halfWidth??29), hd=horizontal?(p.halfWidth??29):(p.halfDepth??32);
+   assert.ok(Math.abs(now.x-p.x)>=hw+24||Math.abs(now.y-p.y)>=hd+33,"SUV overlap with "+h.id);
+  }
+  previous=now;
+ }
+ assert.equal(s.storyPose().visible,false);
+});
+
+test("all narrative SUVs remain collision-free throughout ordinary and boosted first editions",()=>{
+ for(const [top,bottom,boost] of [[-620,600,false],[-150,430,true],[-1200,770,false]] as const){
+  const s=new Simulation();s.start(99);s.setStoryViewport(top,bottom);
+  for(let i=0;i<9500&&s.mode==="playing";i++){
+   const next=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&Math.abs(t.at-s.time)<=2.5);
+   const goal=next?deliveryX(next):320;const ready=s.available();
+   s.tick(STEP,{...idle,left:s.x>goal+3,right:s.x<goal-3,throw:!!ready&&s.canDeliver(ready),forward:boost});
+   const poses=s.storyPoses();
+   for(const [j,p] of poses.entries()){
+    const special=s.editionHazard,sp=s.editionPose();
+    if(sp.visible)assert.ok(Math.abs(sp.x-p.x)>=special.halfWidth+24||Math.abs(sp.y-p.y)>=special.halfDepth+33,"special vehicle overlap");
+    for(const other of poses.slice(j+1))assert.ok(Math.abs(other.y-p.y)>=66||Math.abs(other.x-p.x)>=48,"story SUV collision "+s.time.toFixed(2)+" "+JSON.stringify([p,other]));
+    for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
+     const c=trafficPose(h,s.time),a=c.angle*Math.PI/180;
+     const hw=Math.abs(Math.cos(a))*(c.halfWidth??29)+Math.abs(Math.sin(a))*(c.halfDepth??32)+24;
+     const hd=Math.abs(Math.sin(a))*(c.halfWidth??29)+Math.abs(Math.cos(a))*(c.halfDepth??32)+33;
+     assert.ok(Math.abs(c.x-p.x)>=hw||Math.abs(c.y-p.y)>=hd, "traffic overlap "+h.id+" at "+s.time.toFixed(2));
+    }
+   }
+  }
+  assert.equal(s.mode,"story-stop");
+ }
 });

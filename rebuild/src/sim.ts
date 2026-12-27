@@ -27,6 +27,8 @@ export type Signal = {
   side?: "left" | "right";
   target?: string;
 };
+type StoryVehicle={stage:"pace"|"horn"|"lights"|"stop";x:number;y:number;velocity:number};
+export type StoryPose={visible:boolean;x:number;y:number;angle:number;stage:StoryVehicle["stage"]|null;light:"red"|"blue"|null};
 export class Simulation {
   mode: Mode = "title";
   time = 0;
@@ -55,9 +57,14 @@ export class Simulation {
   editionCountdown=0;
   storyStageElapsed=0;
   private storyQueue: ("pace"|"horn"|"lights")[]=[];
-  private storyWarning: "pace"|"horn"|"lights"|null=null;
-  private warningX=395;
-  private stopFrom={x:395,y:PLAYER_Y+180};
+  private warning: StoryVehicle | null=null;
+  private convoy: StoryVehicle[]=[];
+  private warningPhase: "approach"|"pace"|"leave"="approach";
+  private warningHold=0;
+  private formationHold=0;
+  private finalRequested=false;
+  private viewTop=-400;
+  private viewBottom=580;
   private storyFired=new Set<number>();
   private order:EditionHazardKind[]=[...EDITION_HAZARDS];
   private rng:()=>number;
@@ -70,39 +77,124 @@ export class Simulation {
     this.elapsedReal=0;this.lives=startingLives===99?99:3;this.score=0;
     this.resetRoute();
   }
-  storyPose():{visible:boolean;x:number;y:number;angle:number;stage:"pace"|"horn"|"lights"|"stop"|null;light:"red"|"blue"|null} {
-    const t=this.storyStageElapsed;
-    if(this.mode==="story-stop"){
-      const f=Math.min(1,t/1.5), u=f*f*(3-2*f);
-      const x=this.x<320?395:245;
-      return {visible:true,x:this.stopFrom.x+(x-this.stopFrom.x)*u,y:this.stopFrom.y+(PLAYER_Y-25-this.stopFrom.y)*u,angle:0,stage:"stop",light:Math.floor(t*2)%2?"red":"blue"};
+  /** Coordinates remain in the shared scrolling game world; spawn and retire beyond the actual camera. */
+  setStoryViewport(top:number,bottom:number){
+    if(Number.isFinite(top)&&Number.isFinite(bottom)&&bottom>top){this.viewTop=top;this.viewBottom=bottom;}
+  }
+  get storyApproaching(){return this.finalRequested&&(this.mode==="playing"||this.mode==="paused");}
+  storyPoses():StoryPose[]{
+    if(this.edition!==1||!["playing","paused","story-stop"].includes(this.mode))return [];
+    return [this.warning,...this.convoy].filter((v):v is StoryVehicle=>!!v).map(v=>({
+      visible:true,x:v.x,y:v.y,angle:0,stage:v.stage,
+      light:(v.stage==="lights"||v.stage==="stop")?(Math.floor(this.elapsedReal*3)%2?"red":"blue"):null
+    }));
+  }
+  storyPose():StoryPose{return this.storyPoses()[0]??{visible:false,x:320,y:this.viewBottom+60,angle:0,stage:null,light:null};}
+  private spawnStoryVehicle(stage:StoryVehicle["stage"],y=this.viewBottom+55):StoryVehicle{
+    // Spawn outside the viewport and behind a vehicle already occupying that space.
+    for(let pass=0;pass<4;pass++){
+      for(const h of HOUSTON_ROUTE.hazards){
+        if(h.kind!=="car")continue;
+        const p=trafficPose(h,this.time),a=p.angle*Math.PI/180;
+        const hw=Math.abs(Math.cos(a))*(p.halfWidth??29)+Math.abs(Math.sin(a))*(p.halfDepth??32)+24;
+        const hd=Math.abs(Math.sin(a))*(p.halfWidth??29)+Math.abs(Math.cos(a))*(p.halfDepth??32)+33;
+        if(Math.abs(p.x-320)<hw&&Math.abs(p.y-y)<hd+15)y=p.y+hd+15;
+      }
+      const h=this.editionHazard,p=editionHazardPose(h,this.time);
+      if(p.visible&&Math.abs(p.x-320)<h.halfWidth+24&&Math.abs(p.y-y)<h.halfDepth+48)y=p.y+h.halfDepth+48;
     }
-    if(!this.storyWarning||this.edition!==1||!(this.mode==="playing"||this.mode==="paused"))
-      return {visible:false,x:395,y:PLAYER_Y+180,angle:0,stage:null,light:null};
-    const y=t<1?PLAYER_Y+180-180*t:t<2.5?PLAYER_Y:PLAYER_Y-(t-2.5)*180;
-    return {visible:true,x:this.warningX,y,angle:0,stage:this.storyWarning,light:this.storyWarning==="lights"&&t>=1&&t<2.5?(Math.floor(t*2)%2?"red":"blue"):null};
+    return {stage,x:320,y,velocity:0};
   }
   private beginWarning(){
-    this.storyWarning=this.storyQueue.shift()??null;this.storyStageElapsed=0;
-    this.warningX=this.x<320?395:245;
-    if(this.storyWarning)this.signals.push({kind:"story",text:this.storyWarning==="horn"?"SUV HORN!":this.storyWarning==="lights"?"SUV LIGHTS!":"SUV APPROACHING"});
+    const stage=this.storyQueue.shift();
+    this.warning=stage?this.spawnStoryVehicle(stage):null;this.warningPhase="approach";this.warningHold=0;
+    if(stage)this.signals.push({kind:"story",text:stage==="horn"?"SUV HORN!":stage==="lights"?"SUV LIGHTS!":"SUV APPROACHING"});
   }
   private beginStoryStop(){
-    const pose=this.storyPose();
-    this.stopFrom=pose.visible?{x:pose.x,y:pose.y}:{x:this.x<320?395:245,y:PLAYER_Y+180};
-    this.storyFired.add(10);this.storyQueue=[];this.storyWarning=null;this.storyStageElapsed=0;
-    this.mode="story-stop";this.speedFactor=1;this.jump=0;this.signals.push({kind:"story",text:"ROADSIDE STOP"});
+    if(this.finalRequested)return;
+    this.storyFired.add(10);this.finalRequested=true;this.storyQueue=[];this.formationHold=0;
+    // Reuse a warning that has not passed the lead position. Otherwise let it leave the screen naturally.
+    if(this.warning&&this.warning.y>=PLAYER_Y-85){const lead=this.warning;lead.stage="stop";this.warning=null;this.spawnConvoy(lead);}
+    else if(this.warning)this.warningPhase="leave";
+    else this.spawnConvoy();
+    this.signals.push({kind:"story",text:"SUVS APPROACHING"});
+  }
+  private spawnConvoy(lead=this.spawnStoryVehicle("stop")){
+    const rear=this.spawnStoryVehicle("stop",Math.max(this.viewBottom+55,lead.y+130));
+    this.convoy=[lead,rear];
+  }
+  /** Follow the center of the road, braking/yielding for crossing/turning traffic instead of teleporting. */
+  private driveStory(v:StoryVehicle,target:number,dt:number,maxSpeed:number,minY=-Infinity,maxY=Infinity){
+    const difference=target-v.y,speed=Math.max(-maxSpeed,Math.min(110,difference/dt));
+    const desired=v.velocity+Math.max(-550*dt,Math.min(550*dt,speed-v.velocity));
+    const options=[desired,speed,speed*.5,0,90,160,220,-maxSpeed,-maxSpeed*.5];
+    const clearance=(y:number,t:number)=>{
+      let min=Infinity;
+      for(const h of HOUSTON_ROUTE.hazards){
+        if(h.kind!=="car")continue;
+        const p=trafficPose(h,t),a=p.angle*Math.PI/180;
+        const hw=Math.abs(Math.cos(a))*(p.halfWidth??29)+Math.abs(Math.sin(a))*(p.halfDepth??32)+24;
+        const hd=Math.abs(Math.sin(a))*(p.halfWidth??29)+Math.abs(Math.cos(a))*(p.halfDepth??32)+33;
+        min=Math.min(min,Math.max(Math.abs(p.x-v.x)-hw,Math.abs(p.y-y)-hd));
+      }
+      const special=this.editionHazard,sp=editionHazardPose(special,t);
+      if(sp.visible)min=Math.min(min,Math.max(Math.abs(sp.x-v.x)-special.halfWidth-24,Math.abs(sp.y-y)-special.halfDepth-33));
+      return min;
+    };
+    const projectedY=(candidate:number,seconds:number)=>{
+      let y=v.y+candidate*seconds;
+      if(difference<0&&y<target)y=target;
+      if(difference>0&&y>target)y=target;
+      return Math.max(minY,Math.min(maxY,y));
+    };
+    let chosen=0,best=-Infinity;
+    for(const candidate of options){
+      const next=projectedY(candidate,dt);
+      const immediate=clearance(next,this.time), t1=Math.min(HOUSTON_ROUTE.duration,this.time+.28*this.speedFactor),
+        later=clearance(projectedY(candidate,.28),t1);
+      const quality=Math.min(immediate,later);
+      if(immediate>=1&&quality>=7){chosen=candidate;best=quality;break;}
+      if(quality>best&&immediate>=0){best=quality;chosen=candidate;}
+    }
+    const y=projectedY(chosen,dt);
+    // An approaching crossing car may otherwise box the stationary SUV in; keep it visibly yielding.
+    v.velocity=(y-v.y)/dt;v.y=y;
+  }
+  private stepStory(dt:number){
+    if(this.edition!==1)return;
+    if(this.warning){
+      const w=this.warning;
+      const target=this.warningPhase==="leave"?this.viewTop-58:PLAYER_Y-3;
+      this.driveStory(w,target,dt,this.warningPhase==="leave"?410:340);
+      if(this.warningPhase==="approach"&&Math.abs(w.y-target)<2){this.warningPhase="pace";this.warningHold=0;}
+      else if(this.warningPhase==="pace"){this.warningHold+=dt;if(this.warningHold>=.7)this.warningPhase="leave";}
+      if(this.warningPhase==="leave"&&w.y<=this.viewTop-50){
+        this.warning=null;
+        if(this.finalRequested)this.spawnConvoy();else this.beginWarning();
+      }
+    }
+    if(this.convoy.length===2){
+      const [front,rear]=this.convoy, frontTarget=PLAYER_Y-85,rearTarget=PLAYER_Y+78;
+      this.driveStory(front,frontTarget,dt,400,-Infinity,rear.y-84);
+      this.driveStory(rear,Math.max(rearTarget,front.y+110),dt,380,front.y+84);
+      if(Math.abs(front.y-frontTarget)<2&&Math.abs(rear.y-rearTarget)<2)this.formationHold+=dt;
+      else this.formationHold=0;
+      if(this.formationHold>=.65){
+        this.storyStageElapsed=0;this.mode="story-stop";this.speedFactor=1;this.jump=0;
+        this.signals.push({kind:"story",text:"ROADSIDE STOP"});
+      }
+    }
   }
   private checkStory(){
-    if(this.edition!==1)return;
+    if(this.edition!==1||this.finalRequested)return;
     const count=this.delivered.size;
     if(this.storyFired.has(count))return;
     if(count===10){this.beginStoryStop();return;}
     const cue=({3:"pace",5:"horn",8:"lights"} as const)[count as 3|5|8];
-    if(cue){this.storyFired.add(count);this.storyQueue.push(cue);if(!this.storyWarning)this.beginWarning();}
+    if(cue){this.storyFired.add(count);this.storyQueue.push(cue);if(!this.finalRequested&&!this.warning)this.beginWarning();}
   }
   private resetRoute() {
-    this.storyWarning=null;this.storyQueue=[];this.storyStageElapsed=0;this.storyFired.clear();
+    this.warning=null;this.convoy=[];this.finalRequested=false;this.formationHold=0;this.warningHold=0;this.storyQueue=[];this.storyStageElapsed=0;this.storyFired.clear();
     this.mode = "playing";
     this.time = 0;
     this.speedFactor=1;
@@ -213,7 +305,6 @@ export class Simulation {
     }
   }
   private stepTick(dt: number, input: Input) {
-    if(this.storyWarning){this.storyStageElapsed+=dt;if(this.storyStageElapsed>=3.5)this.beginWarning();}
     const target=input.forward?BOOST_FACTOR:1;
     const rate=input.forward?1.05:1.55;
     const previous=this.speedFactor;
@@ -261,7 +352,6 @@ export class Simulation {
             target: target.id,
           });
           this.checkStory();
-          if(this.mode==="story-stop")return;
         } else {
           this.signals.push({
             kind: "miss",
@@ -362,6 +452,7 @@ export class Simulation {
       if (this.edition===1) this.beginStoryStop();
       else this.completeEdition();
     }
+    if(this.mode==="playing")this.stepStory(dt);
   }
   rating() { return this.mode==="edition"?this.lastEditionRating:this.routeRating(); }
   private routeRating() {
