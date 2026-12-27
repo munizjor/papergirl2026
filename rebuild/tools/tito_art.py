@@ -103,3 +103,18 @@ for index, color in enumerate(('blue', 'green', 'red')):
         canvas = Image.new('RGBA',(40,52))
         canvas.alpha_composite(im,((40-im.width)//2,(52-im.height)//2))
         canvas.save(out/f'car{index}.png',optimize=True)
+
+# V16 matching front artwork, natively facing downscreen. Keep the same
+# canvas and scale as the rear views; renderer compensates for native heading.
+front_sources = source/'v16'
+for index, color in enumerate(('blue', 'green', 'red')):
+    path = front_sources/f'{color}.png'
+    if path.exists():
+        im = Image.open(path).convert('RGBA')
+        alpha = im.getchannel('A').point(lambda value: 255 if value >= 128 else 0)
+        im.putalpha(alpha)
+        im = im.crop(alpha.getbbox())
+        im.thumbnail((33,46), N)
+        canvas = Image.new('RGBA',(40,52))
+        canvas.alpha_composite(im,((40-im.width)//2,(52-im.height)//2))
+        canvas.save(out/f'car-front{index}.png',optimize=True)

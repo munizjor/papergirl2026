@@ -5,7 +5,7 @@ import { drawRailroad } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
-import { trafficPose } from "./traffic.ts";
+import { trafficPose, trafficVisual } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
 const W = WORLD_WIDTH,
@@ -316,6 +316,9 @@ class RouteScene extends Phaser.Scene {
       "car0",
       "car1",
       "car2",
+      "car-front0",
+      "car-front1",
+      "car-front2",
       "bin",
       "hydrant",
       "paper",
@@ -329,7 +332,7 @@ class RouteScene extends Phaser.Scene {
       "rider2",
       "rider3",
     ])
-      this.load.image(k, base + k + ".png" + (/^car[0-2]$/.test(k) ? "?v=traffic-20261227" : ""));
+      this.load.image(k, base + k + ".png" + (/^car(?:-front)?[0-2]$/.test(k) ? "?v=traffic-20261227" : ""));
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -409,13 +412,13 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
       const key =
-        h.kind === "car" ? (h.art ?? "car" + (i % 3)) : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
+        h.kind === "car" ? trafficVisual(h,i,0).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
       this.hazards.set(h.id, {
         sprite: this.add
           .image(sim.hazardX(h), 0, key)
           .setOrigin(0.5, h.kind === "car" ? 0.5 : 0.8)
           .setScale(h.kind === "car" ? h.art ? 1.04 : 1.12 : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
-          .setAngle(h.kind === "car" && h.direction === "oncoming" ? 180 : 0)
+          .setAngle(h.kind === "car" ? trafficVisual(h,i,trafficPose(h,0).angle).angle : 0)
           .setDepth(5),
         warning: this.add
           .text(sim.hazardX(h), 0, "!", {
@@ -644,13 +647,13 @@ class RouteScene extends Phaser.Scene {
           .strokeRect(leftEdge, PLAYER_Y - 34, width, 43);
       }
     }
-    for (const h of HOUSTON_ROUTE.hazards) {
+    for (const [i,h] of HOUSTON_ROUTE.hazards.entries()) {
       const a = this.hazards.get(h.id)!;
       const pose=h.kind==="car"?trafficPose(h,t):null;
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
         visible = x>-65 && x<W+65 && y > viewTop-65 && y < viewBottom + 60;
       a.sprite.setVisible(visible).setPosition(x, y);
-      if(pose) a.sprite.setAngle(pose.angle);
+      if(pose) a.sprite.setAngle(trafficVisual(h,i,pose.angle).angle);
       if (isAnimal(h)) {
         a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
         a.sprite.setFlipX(sim.x > x);

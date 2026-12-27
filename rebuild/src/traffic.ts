@@ -43,6 +43,14 @@ export function trafficPose(h: Hazard, time: number): TrafficPose {
   return {x:laneX(h), y:PLAYER_LINE+k*(same?45:154), angle:same?0:180,...(h.art?{halfWidth:37,halfDepth:35}:{})};
 }
 
+/** The rear artwork faces upscreen; the matching front artwork faces downscreen.
+ * Keep the physical pose unchanged, including the continuous junction turn. */
+export function trafficVisual(h: Hazard, index: number, angle: number): {key:string;angle:number} {
+  if (h.art) return {key:h.art,angle};
+  if (h.direction === "oncoming") return {key:"car-front"+(index%3),angle:angle-180};
+  return {key:"car"+(index%3),angle};
+}
+
 /** Car rectangle projected into road coordinates; rider's wheel footprint adds a small margin. */
 export function carOverlapsRider(p: TrafficPose, riderX: number): boolean {
   const r = p.angle * Math.PI / 180;

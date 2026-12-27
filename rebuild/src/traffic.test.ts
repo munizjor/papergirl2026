@@ -39,3 +39,18 @@ test("swanga wide rims are represented in collision footprint while lane clearan
  assert.ok(carOverlapsRider(pose,pose.x+34));
  assert.ok(!carOverlapsRider(pose,pose.x+43));
 });
+
+test("front sprites face downroad for approaching cars without changing same-direction or swanga art",async()=>{
+ const mod=await import("./traffic.ts");
+ const visual=(mod as typeof mod & {trafficVisual?:(h:Hazard,index:number,angle:number)=>{key:string;angle:number}}).trafficVisual;
+ assert.ok(visual,"direction-specific traffic artwork selector");
+ const same:Hazard={id:"same",at:10,lane:3,kind:"car",direction:"same"};
+ const incoming:Hazard={...same,id:"incoming",lane:1,direction:"oncoming"};
+ for (let index=0;index<3;index++) {
+  assert.deepEqual(visual(same,index,0),{key:"car"+index,angle:0});
+  assert.deepEqual(visual(incoming,index,180),{key:"car-front"+index,angle:0});
+ }
+ assert.deepEqual(visual(leftTurn,2,90),{key:"car-front2",angle:-90});
+ assert.deepEqual(visual(leftCross,2,90),{key:"car2",angle:90});
+ assert.deepEqual(visual({...same,art:"swanga-gold"},1,0),{key:"swanga-gold",angle:0});
+});
