@@ -329,7 +329,7 @@ class RouteScene extends Phaser.Scene {
       "rider2",
       "rider3",
     ])
-      this.load.image(k, base + k + ".png");
+      this.load.image(k, base + k + ".png" + (/^car[0-2]$/.test(k) ? "?v=traffic-20261227" : ""));
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");

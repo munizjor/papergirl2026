@@ -88,3 +88,18 @@ if new_suv.exists():
     im.putalpha(alpha); im=im.crop(alpha.getbbox())
     im=im.resize((round(im.width*66/im.height),66),N)
     im.save(out/'tito-suv.png',optimize=True)
+
+# Optional V15 replacement regular traffic artwork. Preserve existing 40x52
+# sprite boxes and center alignment, and leave both swangas untouched.
+traffic_sources = source/'v15'
+for index, color in enumerate(('blue', 'green', 'red')):
+    path = traffic_sources/f'{color}.png'
+    if path.exists():
+        im = Image.open(path).convert('RGBA')
+        alpha = im.getchannel('A').point(lambda value: 255 if value >= 128 else 0)
+        im.putalpha(alpha)
+        im = im.crop(alpha.getbbox())
+        im.thumbnail((33,46), N)
+        canvas = Image.new('RGBA',(40,52))
+        canvas.alpha_composite(im,((40-im.width)//2,(52-im.height)//2))
+        canvas.save(out/f'car{index}.png',optimize=True)
