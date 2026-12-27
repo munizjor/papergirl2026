@@ -319,6 +319,9 @@ class RouteScene extends Phaser.Scene {
       "car-front0",
       "car-front1",
       "car-front2",
+      "car-left0", "car-left1", "car-left2",
+      "car-right0", "car-right1", "car-right2",
+      ...["up-right","down-right","down-left","up-left"].flatMap(direction=>[0,1,2].map(i=>"car-"+direction+i)),
       "bin",
       "hydrant",
       "paper",
@@ -332,7 +335,7 @@ class RouteScene extends Phaser.Scene {
       "rider2",
       "rider3",
     ])
-      this.load.image(k, base + k + ".png" + (/^car(?:-front)?[0-2]$/.test(k) ? "?v=traffic-20261227" : ""));
+      this.load.image(k, base + k + ".png" + (/^car(?:-(?:front|left|right|up-right|down-right|up-left|down-left))?[0-2]$/.test(k) ? "?v=traffic-v17" : ""));
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -412,7 +415,7 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
       const key =
-        h.kind === "car" ? trafficVisual(h,i,0).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
+        h.kind === "car" ? trafficVisual(h,i,trafficPose(h,0).angle).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
       this.hazards.set(h.id, {
         sprite: this.add
           .image(sim.hazardX(h), 0, key)
@@ -653,7 +656,11 @@ class RouteScene extends Phaser.Scene {
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
         visible = x>-65 && x<W+65 && y > viewTop-65 && y < viewBottom + 60;
       a.sprite.setVisible(visible).setPosition(x, y);
-      if(pose) a.sprite.setAngle(trafficVisual(h,i,pose.angle).angle);
+      if(pose) {
+        const visual=trafficVisual(h,i,pose.angle);
+        if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);
+        a.sprite.setAngle(visual.angle);
+      }
       if (isAnimal(h)) {
         a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
         a.sprite.setFlipX(sim.x > x);

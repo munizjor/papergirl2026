@@ -118,3 +118,34 @@ for index, color in enumerate(('blue', 'green', 'red')):
         canvas = Image.new('RGBA',(40,52))
         canvas.alpha_composite(im,((40-im.width)//2,(52-im.height)//2))
         canvas.save(out/f'car-front{index}.png',optimize=True)
+
+# V17 horizontal views, native left/right heading. Use the same 46-pixel
+# vehicle length limit, centered so the world/collision anchor does not shift.
+for index, color in enumerate(('blue', 'green', 'red')):
+    for direction in ('left', 'right'):
+        path = source/'v17'/f'{color}-{direction}.png'
+        if path.exists():
+            im = Image.open(path).convert('RGBA')
+            alpha = im.getchannel('A').point(lambda value: 255 if value >= 128 else 0)
+            im.putalpha(alpha)
+            im = im.crop(alpha.getbbox())
+            im.thumbnail((46,33), N)
+            canvas = Image.new('RGBA',(52,40))
+            canvas.alpha_composite(im,((52-im.width)//2,(40-im.height)//2))
+            canvas.save(out/f'car-{direction}{index}.png',optimize=True)
+
+# V17 dedicated three-quarter turn frames: front and rear, both directions.
+# Balance the diagonal footprint against the existing 46px body length.
+for index, color in enumerate(('blue', 'green', 'red')):
+    for direction, basename in (('down-right','downright'), ('down-left','turn3'),
+                                ('up-right','turn-right'), ('up-left','turn-left')):
+        path = source/'v17'/f'{color}-{basename}.png'
+        if path.exists():
+            im = Image.open(path).convert('RGBA')
+            alpha = im.getchannel('A').point(lambda value: 255 if value >= 128 else 0)
+            im.putalpha(alpha)
+            im = im.crop(alpha.getbbox())
+            im.thumbnail((44,44), N)
+            canvas = Image.new('RGBA',(52,52))
+            canvas.alpha_composite(im,((52-im.width)//2,(52-im.height)//2))
+            canvas.save(out/f'car-{direction}{index}.png',optimize=True)

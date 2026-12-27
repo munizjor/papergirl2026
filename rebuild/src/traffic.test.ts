@@ -40,7 +40,7 @@ test("swanga wide rims are represented in collision footprint while lane clearan
  assert.ok(!carOverlapsRider(pose,pose.x+43));
 });
 
-test("front sprites face downroad for approaching cars without changing same-direction or swanga art",async()=>{
+test("eight directional sprites face actual traffic headings without changing swanga art",async()=>{
  const mod=await import("./traffic.ts");
  const visual=(mod as typeof mod & {trafficVisual?:(h:Hazard,index:number,angle:number)=>{key:string;angle:number}}).trafficVisual;
  assert.ok(visual,"direction-specific traffic artwork selector");
@@ -50,7 +50,16 @@ test("front sprites face downroad for approaching cars without changing same-dir
   assert.deepEqual(visual(same,index,0),{key:"car"+index,angle:0});
   assert.deepEqual(visual(incoming,index,180),{key:"car-front"+index,angle:0});
  }
- assert.deepEqual(visual(leftTurn,2,90),{key:"car-front2",angle:-90});
- assert.deepEqual(visual(leftCross,2,90),{key:"car2",angle:90});
+ assert.deepEqual(visual(leftTurn,2,90),{key:"car-right2",angle:0});
+ assert.deepEqual(visual(leftCross,2,90),{key:"car-right2",angle:0});
+ assert.deepEqual(visual(rightTurn,1,-90),{key:"car-left1",angle:0});
+ assert.deepEqual(visual(rightTurn,1,-60),{key:"car-up-left1",angle:-15});
+ assert.deepEqual(visual(rightTurn,1,-30),{key:"car-up-left1",angle:15});
+ assert.deepEqual(visual(leftTurn,2,120),{key:"car-down-right2",angle:-15});
+ assert.deepEqual(visual(leftTurn,2,150),{key:"car-down-right2",angle:15});
+ assert.deepEqual(visual(same,0,45),{key:"car-up-right0",angle:0});
+ assert.deepEqual(visual(same,0,225),{key:"car-down-left0",angle:0});
+ assert.deepEqual(visual(same,0,315),{key:"car-up-left0",angle:0});
+ assert.deepEqual(visual(same,0,-135),{key:"car-down-left0",angle:0});
  assert.deepEqual(visual({...same,art:"swanga-gold"},1,0),{key:"swanga-gold",angle:0});
 });

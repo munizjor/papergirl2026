@@ -43,12 +43,14 @@ export function trafficPose(h: Hazard, time: number): TrafficPose {
   return {x:laneX(h), y:PLAYER_LINE+k*(same?45:154), angle:same?0:180,...(h.art?{halfWidth:37,halfDepth:35}:{})};
 }
 
-/** The rear artwork faces upscreen; the matching front artwork faces downscreen.
- * Keep the physical pose unchanged, including the continuous junction turn. */
+/** Choose the supplied view facing the nearest of eight headings.
+ * Rotate only by the residual heading so turning cars keep a continuous pose.
+ * Swangas retain their dedicated artwork. */
 export function trafficVisual(h: Hazard, index: number, angle: number): {key:string;angle:number} {
   if (h.art) return {key:h.art,angle};
-  if (h.direction === "oncoming") return {key:"car-front"+(index%3),angle:angle-180};
-  return {key:"car"+(index%3),angle};
+  const octant = Math.round(angle / 45);
+  const view = ((octant % 8) + 8) % 8;
+  return {key:["car","car-up-right","car-right","car-down-right","car-front","car-down-left","car-left","car-up-left"][view]+(index%3),angle:angle-octant*45};
 }
 
 /** Car rectangle projected into road coordinates; rider's wheel footprint adds a small margin. */
