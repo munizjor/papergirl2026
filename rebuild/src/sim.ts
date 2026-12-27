@@ -58,10 +58,10 @@ export class Simulation {
   constructor(rng:()=>number=Math.random){this.rng=rng;}
   get editionHazard(){return createEditionHazard(this.order[(this.edition-1)%EDITION_HAZARDS.length]);}
   editionPose(){return editionHazardPose(this.editionHazard,this.time);}
-  start() {
+  start(startingLives=3) {
     this.edition=1;this.completedEditions=0;this.totalDelivered=0;this.lastEditionDelivered=0;this.lastEditionRating="TRY AGAIN";this.editionCountdown=0;
     this.order=[...EDITION_HAZARDS];
-    this.elapsedReal=0;this.lives=3;this.score=0;
+    this.elapsedReal=0;this.lives=startingLives===99?99:3;this.score=0;
     this.resetRoute();
   }
   private resetRoute() {

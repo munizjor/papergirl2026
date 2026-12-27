@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import "./styles.css";
+import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
 import { trafficPose } from "./traffic.ts";
@@ -19,9 +20,10 @@ const panel = get("panel"),
   hint = get("hint"),
   controlPanel = get("control-panel");
 const initialPanel = panel.innerHTML;
+const config = runConfig(window.location.search);
 let best = 0;
 try {
-  best = Number(localStorage.getItem("papergirl_houston_best_v1") || 0) || 0;
+  best = Number(localStorage.getItem(config.bestScoreKey) || 0) || 0;
 } catch {}
 const controls = new ControlState();
 bindControlButtons(document, controls, () => sim.mode === "playing");
@@ -43,7 +45,7 @@ function hud() {
   );
   text(
     "lives",
-    Array.from({ length: 3 }, (_, i) => (i < sim.lives ? "♥" : "♡")).join(" "),
+    formatLives(sim.mode === "title" ? config.startingLives : sim.lives),
   );
   text("best", `BEST: ${String(best).padStart(4, "0")}`);
   const speed=sim.mode === "title" ? 1 : sim.speedFactor;
@@ -60,7 +62,7 @@ function hud() {
 function start() {
   (document.activeElement as HTMLElement | null)?.blur();
   clearInput();
-  sim.start();
+  sim.start(config.startingLives);
   overlay.classList.add("hidden");
   notice.textContent = "";
   hint.textContent =
@@ -97,7 +99,7 @@ function setPaused() {
 function saveBest() {
   if (sim.score > best) {
     best = sim.score;
-    try {localStorage.setItem("papergirl_houston_best_v1", String(best));} catch {}
+    try {localStorage.setItem(config.bestScoreKey, String(best));} catch {}
   }
 }
 function editionBreak() {
