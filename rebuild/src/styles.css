@@ -424,10 +424,8 @@ header { flex:0 0 auto; min-width:0; }
 .flag-us {left:17%;top:6%;width:9%;height:12.5%;}
 .flag-tx {left:31%;top:10%;width:5.4%;height:11%; animation-delay:.7s;}
 @keyframes flag-ripple {0%,100%{transform:skewY(-4deg) scaleX(.94);opacity:.06}50%{transform:skewY(3deg) scaleX(1);opacity:.22}}
-.tear {position:absolute;left:51.6%;top:68%;width:.6%;height:1.5%;background:#a3cce1;animation:tear-fall 1.8s steps(5,end) infinite;opacity:0;}
-@keyframes tear-fall {0%,16%,100%{transform:translate(0);opacity:0}25%{opacity:.75}75%{transform:translate(.5em,1em);opacity:.55}90%{opacity:0}}
 @media(orientation:landscape) and (max-height:500px){.story-panel{gap:4px}.story-frame {width:min(100%,calc((100dvh - 170px) * 1.5));}.cutscene-frame{width:min(100%,calc((100dvh - 132px)*1.7777));}}
-@media(prefers-reduced-motion:reduce){.year-shine,.title-frame::before,.title-frame::after,.roof-light,.loose-paper,.flag-ripple,.tear{display:none!important}}
+@media(prefers-reduced-motion:reduce){.year-shine,.title-frame::before,.title-frame::after,.roof-light,.loose-paper,.flag-ripple{display:none!important}}
 /* Animate localized pixels from the supplied stills, keeping the camera static. */
 .roof-light {top:15%;height:5%;}
 .roof-light.blue {left:74%;width:12%;}
@@ -437,17 +435,6 @@ header { flex:0 0 auto; min-width:0; }
 .flag-us {left:17%;top:3%;width:9%;height:16%;background-image:url("/art/tito-detention.webp");background-size:1111.11% 625%;background-position:18.681% 3.571%;clip-path:polygon(1% 34%,95% 1%,96% 61%,0% 92%);transform-origin:right center;}
 .flag-tx {left:30%;top:7%;width:7%;height:15%;background-image:url("/art/tito-detention.webp");background-size:1428.57% 666.67%;background-position:32.258% 8.235%;clip-path:polygon(3% 2%,96% 35%,96% 92%,2% 72%);transform-origin:left center;}
 @keyframes flag-fabric {0%,100%{transform:skewY(-1deg) scaleX(1)}50%{transform:skewY(1.5deg) scaleX(.99)}}
-/* Tears originate just below the visible eye under the cap, then travel
-   along the same falling path depicted in Tito's illustration. */
-.tear {left:53.25%;top:67.75%;width:.52%;height:1.35%;background:#f4f6f2;clip-path:polygon(50% 0,100% 57%,92% 88%,55% 100%,10% 88%,0 57%);transform-origin:center top;animation:eye-tear 1.45s steps(12,end) infinite;}
-.tear-secondary {left:53.35%;top:67.7%;width:.40%;height:1.12%;animation-delay:.57s;}
-@keyframes eye-tear {
-  0%,100%{opacity:0;transform:translate(0,0) scale(.4);}
-  12%{opacity:.95;transform:translate(0,0) scale(1);}
-  35%{opacity:.96;transform:translate(35%,110%) scale(1);}
-  72%{opacity:.85;transform:translate(140%,460%) scale(.92);}
-  90%{opacity:0;transform:translate(175%,610%) scale(.7);}
-}
 @media(orientation:landscape) and (max-height:500px){
   .title-frame{width:min(100%,calc((100dvh - 192px)*1.5));}
   .cutscene-frame{width:min(100%,calc((100dvh - 160px)*1.7777));}

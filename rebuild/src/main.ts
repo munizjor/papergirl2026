@@ -53,7 +53,7 @@ function cutscene(mode: "story-arrest" | "story-arrival") {
   const arrest = mode === "story-arrest";
   panel.classList.add("story-panel");
   overlay.classList.add("story-overlay");
-  panel.innerHTML = `<div class="story-frame cutscene-frame ${arrest?"arrest-frame":"arrival-frame"}"><img src="${artBase}${arrest?"tito-stop":"tito-detention"}.webp" alt="${arrest?"Illustrated roadside encounter; the bicycle and newspapers lie beside the stopped delivery rider.":"Illustrated arrival at Dilley, Texas; the rider is escorted to the facility."}">${arrest?'<span class="roof-light blue" aria-hidden="true"></span><span class="roof-light red" aria-hidden="true"></span><span class="loose-paper" aria-hidden="true"></span>':'<span class="flag-ripple flag-us" aria-hidden="true"></span><span class="flag-ripple flag-tx" aria-hidden="true"></span><span class="tear" aria-hidden="true"></span><span class="tear tear-secondary" aria-hidden="true"></span>'}</div><div class="scene-caption" role="status">${arrest?"HOUSTON • ROADSIDE STOP":"DILLEY • ARRIVAL"}</div>`;
+  panel.innerHTML = `<div class="story-frame cutscene-frame ${arrest?"arrest-frame":"arrival-frame"}"><img src="${artBase}${arrest?"tito-stop":"tito-detention"}.webp" alt="${arrest?"Illustrated roadside encounter; the bicycle and newspapers lie beside the stopped delivery rider.":"Illustrated arrival at Dilley, Texas; the rider is escorted to the facility."}">${arrest?'<span class="roof-light blue" aria-hidden="true"></span><span class="roof-light red" aria-hidden="true"></span><span class="loose-paper" aria-hidden="true"></span>':'<span class="flag-ripple flag-us" aria-hidden="true"></span><span class="flag-ripple flag-tx" aria-hidden="true"></span>'}</div><div class="scene-caption" role="status">${arrest?"HOUSTON • ROADSIDE STOP":"DILLEY • ARRIVAL"}</div>`;
   overlay.classList.remove("hidden");
 }
 
@@ -258,7 +258,7 @@ class RouteScene extends Phaser.Scene {
   private railroad!: Phaser.GameObjects.Graphics;
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
-  private scenery: { sprite: Phaser.GameObjects.Image; at: number }[] = [];
+  private scenery: { sprite: Phaser.GameObjects.Image; at: number; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
   private houses = new Map<
     string,
     {
@@ -273,6 +273,7 @@ class RouteScene extends Phaser.Scene {
     { sprite: Phaser.GameObjects.Image; warning: Phaser.GameObjects.Text }
   >();
   private storySUVs: Phaser.GameObjects.Image[]=[];
+  private storyLabels: Phaser.GameObjects.Text[]=[];
   private musicCue: MusicCue|null=null;
   private storyLights!: Phaser.GameObjects.Graphics;
   private lastStoryStage: string | null = null;
@@ -374,7 +375,10 @@ class RouteScene extends Phaser.Scene {
       const landmark = building.art?.startsWith("landmark-");
       const sprite=this.add.image(building.x,0,building.art ?? "house"+building.variant)
         .setScale(building.scale).setOrigin(.5,landmark?1:.9).setTint(building.art?0xffffff:0xe5e7d2).setDepth(1.5);
-      this.scenery.push({sprite,at:building.at});
+      // Roadside signs remain entirely within their plot, even when the plate extends beyond the camera.
+      const name=building.art==="landmark-astrodome"?"ASTRODOME":building.art==="landmark-monument"?"SAN JACINTO":building.art==="landmark-space-center"?"SPACE CENTER":"";
+      const landmarkLabel=name?this.add.text(building.x<320?78:562,0,name,{fontFamily:"monospace",fontSize:"13px",color:"#f5e7bf",backgroundColor:"#29413a",padding:{x:4,y:2}}).setOrigin(.5,.5).setDepth(3).setVisible(false):undefined;
+      this.scenery.push({sprite,at:building.at,landmarkLabel});
     }
     for (const [i, t] of HOUSTON_ROUTE.subscribers.entries()) {
       const left = t.side === "left",
@@ -416,20 +420,21 @@ class RouteScene extends Phaser.Scene {
         warning: this.add
           .text(sim.hazardX(h), 0, "!", {
             fontFamily: "monospace",
-            fontSize: "21px",
+            fontSize: h.kind==="car"?"13px":"21px",
             color: "#ffd360",
             backgroundColor: "#533936",
-            padding: { x: 4, y: 1 },
+            padding: { x: h.kind==="car"?2:4, y: 1 },
           })
           .setOrigin(0.5)
           .setDepth(6),
       });
     }
-    this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(48,66).setDepth(6.6).setVisible(false));
+    this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(34,66).setDepth(6.6).setVisible(false));
+    this.storyLabels=Array.from({length:3},()=>this.add.text(0,0,"ICE",{fontFamily:"monospace",fontSize:"13px",color:"#fff5da",backgroundColor:"#24323f",padding:{x:3,y:1}}).setOrigin(.5,1).setDepth(7.1).setVisible(false));
     this.storyLights = this.add.graphics().setDepth(6.7);
     this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
-    this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"15px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(7).setVisible(false);
+    this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"9px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(7).setVisible(false);
     for (const _ of HOUSTON_ROUTE.bundles)
       this.bundles.push(
         this.add.image(320, 0, "paper").setScale(1.5).setDepth(3),
@@ -541,8 +546,9 @@ class RouteScene extends Phaser.Scene {
       const left=b.x<320, lotX=left?4:484, lotWidth=152;
       const commercial=!!b.art;
       if(b.art?.startsWith("landmark-")) {
-        this.lots.fillStyle(0x78956c,.9).fillRect(lotX,y-80,lotWidth,109);
-        this.lots.fillStyle(0xb9b09c,.9).fillRect(left?Math.max(lotX, b.x):480,y-4,left?160-Math.max(lotX,b.x):Math.max(0,b.x-480),14);
+        this.lots.fillStyle(0x78956c,.9).fillRect(left?0:480,y-95,160,126);
+        const entrance=left?Math.min(160,b.x+(b.halfWidth??0)):Math.max(480,b.x-(b.halfWidth??0));
+        this.lots.fillStyle(0xb9b09c,.9).fillRect(left?entrance:480,y-4,left?160-entrance:entrance-480,14);
       } else if(commercial) {
         const padY=y-52;
         this.lots.fillStyle(0x63747a,.96).fillRect(lotX,padY,lotWidth,108);
@@ -594,6 +600,7 @@ class RouteScene extends Phaser.Scene {
     for (const s of this.scenery) {
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED;
       s.sprite.setY(Math.round(y)).setVisible(y > viewTop-s.sprite.displayHeight && y < viewBottom + s.sprite.displayHeight);
+      s.landmarkLabel?.setY(Math.round(y+13)).setVisible(y+13>viewTop&&y+13<viewBottom);
     }
     const next = HOUSTON_ROUTE.subscribers.find(
       (s) =>
@@ -666,10 +673,10 @@ class RouteScene extends Phaser.Scene {
     for(const [i,suv] of this.storySUVs.entries()){
       const p=storyPoses[i];
       const visible=!!p&&p.y>viewTop-40&&p.y<viewBottom+40;
-      suv.setVisible(visible);if(!p)continue;
-      suv.setPosition(p.x,p.y).setAngle(p.angle);
+      suv.setVisible(visible);const label=this.storyLabels[i].setVisible(visible);if(!p)continue;
+      suv.setPosition(p.x,p.y).setAngle(p.angle);label.setPosition(p.x,p.y-35);
       if(visible&&p.light&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
-        this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-15:3),p.y-13,12,4);
+        this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-10:2),p.y-11,8,3);
     }
     if (story.stage === "horn" && this.lastStoryStage !== "horn") audio.horn();
     this.lastStoryStage = story.stage;
@@ -682,7 +689,7 @@ class RouteScene extends Phaser.Scene {
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
     const railWarning=surprise.kind==="train"&&special.warning&&sim.mode!=="title";
     this.specialWarning.setVisible(railWarning||(specialVisible&&special.warning))
-      .setText(railWarning?"RAILROAD CROSSING AHEAD!":surprise.name.toUpperCase()+"!")
+      .setFontSize(railWarning?15:9).setText(railWarning?"RAILROAD CROSSING AHEAD!":surprise.name.toUpperCase()+"!")
       .setPosition(railWarning?W/2:Math.max(100,Math.min(W-100,special.x)),railWarning?viewTop+48:Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;

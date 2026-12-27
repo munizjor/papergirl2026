@@ -36,6 +36,30 @@ test("three landmarks reserve outer lots away from subscriber paths and swangas 
  assert.ok(cars.every(c=>c.direction==="same"&&!c.movement));
 });
 
+test("landmark art is proportional to the roadway and keeps meaningful details onscreen",()=>{
+ // PNG alpha bounds are the full 240x113 / 126x157 / 220x127 source plates.
+ // The asphalt measures 224 world units between its inside curb edges.
+ const roadWidth=224, worldWidth=640;
+ const [dome,monument,space] = ["houston-astrodome","houston-monument","houston-space-center"].map(id=>BUILDINGS.find(b=>b.id===id)!);
+ const plates:[[Building,number,number],[Building,number,number],[Building,number,number]]=[[dome,240,1.06],[monument,126,.51],[space,220,.82]];
+ for(const [b,pixels,ratio] of plates){
+   const actualWidth=pixels*b.scale, f=footprint(b);
+   assert.ok(Math.abs(actualWidth/roadWidth-ratio)<.005,`${b.id} artwork width does not match scale brief`);
+   assert.ok(Math.abs(2*f.w-actualWidth)<.01,`${b.id} collision width does not match plate`);
+ }
+ const domeWidth=240*dome.scale, domeLeft=dome.x-domeWidth/2;
+ const domeCrop=-domeLeft/domeWidth;
+ assert.ok(domeCrop>=.35&&domeCrop<=.45,"Astrodome must crop 35–45% off the left screen edge");
+ assert.ok(dome.x+domeWidth/2<=150,"Astrodome must leave rider clearance along sidewalk");
+ const monumentWidth=126*monument.scale;
+ assert.ok(monument.x-monumentWidth/2>=490&&monument.x+monumentWidth/2<=worldWidth,"entire monument plate must remain visible in outer lot");
+ // The shuttle is in the right half of this plate. Keep its principal silhouette and
+ // the entrance lettering visible, even if the far-right landscaping goes offscreen.
+ const spaceLeft=space.x-110*space.scale;
+ assert.ok(spaceLeft>=480+5,"Space Center must leave the sidewalk clear");
+ assert.ok(spaceLeft+180*space.scale<=worldWidth,"Space Center shuttle must remain visible");
+});
+
 test("edition surprises keep a 15-item unique rotation with a signed railroad crossing",()=>{
  const kinds=route.EDITION_HAZARDS;
  assert.equal(kinds.length,15);

@@ -79,3 +79,12 @@ d.rectangle((8,19,39,24),fill='#101b2c')
 d.rectangle((10,20,22,23),fill='#3567cb');d.rectangle((25,20,37,23),fill='#d54448')
 d.rectangle((12,20,20,21),fill='#86c5fa');d.rectangle((27,20,35,21),fill='#ffbc9d')
 im.save(out/'tito-suv.png',optimize=True)
+
+# Tito’s newer transparent SUV can be provided alongside the original sheets.
+new_suv=source/'v14'/'new-suv.png'
+if new_suv.exists():
+    im=Image.open(new_suv).convert('RGBA')
+    alpha=im.getchannel('A').point(lambda value:255 if value>=128 else 0)
+    im.putalpha(alpha); im=im.crop(alpha.getbbox())
+    im=im.resize((round(im.width*66/im.height),66),N)
+    im.save(out/'tito-suv.png',optimize=True)

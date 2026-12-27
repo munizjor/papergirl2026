@@ -84,12 +84,22 @@ export type Building = {
 export const BUILDINGS: Building[] = HOUSTON_ROUTE.subscribers.map((s,i)=>({
   id:s.id,at:s.at,x:subscriberX(s),variant:i%5,scale:1.375,subscriber:s
 }));
-// Landmark lots take priority over generic scenery. Plate edges are outside the
-// rider's sidewalk and deliberate cropping lets the oversized buildings occupy the city block.
+// Landmark lots take priority over generic scenery. Scale actual PNG plates
+// relative to the 224-unit asphalt between the inside curb edges (x=208..432).
+// Their collision footprints retain the visible plate width and leave the
+// sidewalk clear; only the intentionally offscreen portion of the large lots is cropped.
+const LANDMARK_ROAD_WIDTH=224;
+function landmark(id:string,at:number,x:number,art:NonNullable<Building["art"]>,sourceWidth:number,roadRatio:number,halfDepth:number):Building {
+ const plateWidth=LANDMARK_ROAD_WIDTH*roadRatio;
+ return {id,at,x,variant:0,scale:plateWidth/sourceWidth,art,halfWidth:plateWidth/2,halfDepth};
+}
 BUILDINGS.push(
- {id:"houston-astrodome",at:15,x:8,variant:0,scale:1,art:"landmark-astrodome",halfWidth:142,halfDepth:40},
- {id:"houston-monument",at:34,x:564,variant:0,scale:1,art:"landmark-monument",halfWidth:65,halfDepth:31},
- {id:"houston-space-center",at:57,x:620,variant:0,scale:1,art:"landmark-space-center",halfWidth:105,halfDepth:40},
+ // 37.4% of the stadium plate is offscreen; the logo and central facade remain.
+ landmark("houston-astrodome",15,30,"landmark-astrodome",240,1.06,40),
+ // Fully visible star, shaft, reflecting base, and surrounding grounds.
+ landmark("houston-monument",34,564,"landmark-monument",126,.51,31),
+ // Keep the NASA entrance and shuttle (right of center) visible in the right lot.
+ landmark("houston-space-center",57,578,"landmark-space-center",220,.82,40),
 );
 const width = (b:Building)=>b.halfWidth ?? 36*b.scale;
 const depth = (b:Building)=>b.halfDepth ?? 20*b.scale;
