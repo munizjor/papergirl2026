@@ -73,8 +73,8 @@ function hud() {
   text("edition", "HOUSTON EDITION / "+String(edition).padStart(2,"0"));
   text("score", "PTS: "+String(sim.mode === "title" ? 0 : sim.score).padStart(4,"0"));
   text("delivered", String(sim.mode === "title" ? 0 : sim.delivered.size).padStart(2, "0") + (edition === 1 ? "" : " / 12"));
-  text("papers", String(sim.papers));
-  const secs = Math.max(0, Math.ceil(HOUSTON_ROUTE.duration - sim.time));
+  text("papers", String(sim.mode === "title" ? 16 : sim.papers));
+  const secs = sim.mode === "title" ? HOUSTON_ROUTE.duration : Math.max(0, Math.ceil(HOUSTON_ROUTE.duration - sim.time));
   text(
     "time",
     `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`,
