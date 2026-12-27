@@ -11,15 +11,23 @@ export type Hazard = {
   lane: 0 | 1 | 2 | 3 | 4;
   x?: number;
   direction?: "oncoming" | "same";
+  movement?: "straight" | "cross" | "turn";
+  intersectionAt?: number;
+  fromSide?: "left" | "right";
   kind: "dog" | "cat" | "car" | "trash" | "mailbox" | "tree";
 };
+export type Intersection = { id: string; at: number };
+export const INTERSECTIONS: Intersection[] = [{id:"junction-maple",at:20.8},{id:"junction-main",at:42.6},{id:"junction-oak",at:70.7}];
+
 export const HOUSTON_ROUTE: {
   duration: number;
   subscribers: Subscriber[];
   hazards: Hazard[];
   bundles: { at: number }[];
+  intersections: Intersection[];
 } = {
   duration: 90,
+  intersections: INTERSECTIONS,
   subscribers: [6, 12, 18, 24, 31, 38, 45, 52, 60, 68, 76, 84].map((at, i) => ({
     id: `house-${i + 1}`,
     at,
@@ -32,7 +40,7 @@ export const HOUSTON_ROUTE: {
     { id: "traffic-1", at: 4, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-2", at: 11, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-3", at: 18, lane: 3, kind: "car", direction: "same" },
-    { id: "traffic-4", at: 24, lane: 3, kind: "car", direction: "same" },
+    { id: "traffic-4", at: 24.5, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-5", at: 31, lane: 1, kind: "car", direction: "oncoming" },
     { id: "traffic-6", at: 39, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-7", at: 45, lane: 1, kind: "car", direction: "oncoming" },
@@ -41,19 +49,23 @@ export const HOUSTON_ROUTE: {
     { id: "traffic-10", at: 68, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-11", at: 76, lane: 1, kind: "car", direction: "oncoming" },
     { id: "traffic-12", at: 85, lane: 3, kind: "car", direction: "same" },
-    { id: "h1", at: 21, lane: 4, kind: "mailbox" },
+    { id: "cross-maple", at: 21.25, intersectionAt: 20.8, lane: 1, kind: "car", movement: "cross", fromSide: "left" },
+    { id: "turn-maple", at: 19.8, intersectionAt: 20.8, lane: 3, kind: "car", movement: "turn", fromSide: "right", direction: "same" },
+    { id: "cross-main", at: 43.05, intersectionAt: 42.6, lane: 3, kind: "car", movement: "cross", fromSide: "right" },
+    { id: "turn-oak", at: 70.2, intersectionAt: 70.7, lane: 1, kind: "car", movement: "turn", fromSide: "left", direction: "oncoming" },
+    { id: "h1", at: 22.7, lane: 4, kind: "mailbox" },
     { id: "h2", at: 27, lane: 0, kind: "dog" },
     { id: "h3", at: 34, lane: 1, kind: "car", direction: "oncoming" },
-    { id: "h4", at: 41, lane: 4, kind: "cat" },
+    { id: "h4", at: 40.0, lane: 4, kind: "cat" },
     { id: "h5", at: 48, lane: 0, kind: "tree" },
     { id: "h6", at: 55, lane: 3, kind: "car", direction: "same" },
     { id: "h7", at: 64, lane: 4, kind: "trash" },
-    { id: "h8", at: 72, lane: 4, kind: "dog" },
+    { id: "h8", at: 73.3, lane: 4, kind: "dog" },
     { id: "h9", at: 80, lane: 1, kind: "car", direction: "oncoming" },
     { id: "h10", at: 30, lane: 1, kind: "trash" },
     { id: "h11", at: 50, lane: 4, kind: "mailbox" },
     { id: "h12", at: 58, lane: 1, kind: "trash" },
-    { id: "h13", at: 70, lane: 0, kind: "tree" },
+    { id: "h13", at: 74.2, lane: 0, kind: "tree" },
     { id: "h14", at: 82, lane: 4, kind: "mailbox" },
   ],
   bundles: [{ at: 36 }, { at: 66 }],
@@ -62,30 +74,47 @@ export const HOUSTON_ROUTE: {
 export const subscriberX = (s: Subscriber) => s.setback
   ? (s.side === "left" ? 66 : 574)
   : (s.side === "left" ? 105 : 535);
-export type Building = { id: string; at: number; x: number; variant: number; scale: number; subscriber?: Subscriber };
-// Shared ground footprints match the sprites' 0.9 vertical anchor and their visible base,
-// not their roof silhouettes. All buildings (including non-subscribers) can be hit.
-export const BUILDINGS: Building[] = HOUSTON_ROUTE.subscribers.map((s, i) => ({
-  id: s.id, at: s.at, x: subscriberX(s), variant:i % 5, scale:1.25, subscriber:s
+export type Building = {
+  id:string; at:number; x:number; variant:number; scale:number; subscriber?:Subscriber;
+  art?:"warehouse"|"stripmall"|"cornerstore"|"apartments"|"supply"; halfWidth?:number; halfDepth?:number;
+};
+// Shared ground footprints match the sprites' base (not roof). Commercial lots use
+// individually sized footprints so wider buildings remain outside the sidewalk.
+export const BUILDINGS: Building[] = HOUSTON_ROUTE.subscribers.map((s,i)=>({
+  id:s.id,at:s.at,x:subscriberX(s),variant:i%5,scale:1.25,subscriber:s
 }));
-for(let at=-2; at<94; at+=2.8) {
-  for(const side of ["left","right"] as const) {
-    if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side && Math.abs(s.at-at)<2.3)) continue;
-    const i=Math.round(at/2.8), offset=side==="left"?0:1;
-    if((i+offset)%3===0) continue;
-    BUILDINGS.push({id:`scenery-${side}-${i}`,at,x:side==="left"?100:540,variant:(i+5)%5,scale:1.04});
+const width = (b:Building)=>b.halfWidth ?? 36*b.scale;
+const depth = (b:Building)=>b.halfDepth ?? 20*b.scale;
+const junctionClear = (at:number, seconds:number)=>!INTERSECTIONS.some(j=>Math.abs(j.at-at)<seconds);
+const fits = (b:Building)=>!BUILDINGS.some(a=>Math.abs(a.x-b.x)<width(a)+width(b)+6 && Math.abs(a.at-b.at)*90<depth(a)+depth(b)+12);
+for(const [sideIndex,side] of (["left","right"] as const).entries()){
+  for(let n=0;n<45;n++){
+    const at=-2.8+n*2.15+sideIndex*.85;
+    if(at>94 || !junctionClear(at,1.75)) continue;
+    if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side && Math.abs(s.at-at)<1.05)) continue;
+    const i=n+sideIndex*3, left=side==="left", commercial=i%8===4||i%8===7;
+    const art=(["warehouse","stripmall","cornerstore","apartments","supply"] as const)[(Math.floor(i/4)+sideIndex)%5];
+    const scale=commercial ? (.90+(i%2)*.05) : (1.05+(i%4)*.15);
+    const x=left?(commercial?80:91+(i%3)*2):(commercial?560:549-(i%3)*2);
+    const b:Building={id:`scenery-${side}-${n}`,at,x,variant:(i+5)%5,scale,...(commercial?{art,halfWidth:art==="cornerstore"?52:58,halfDepth:art==="warehouse"?22:18}:{})};
+    if(fits(b)) BUILDINGS.push(b);
   }
 }
 export type EdgeProp = { id:string; at:number; x:number; kind:"tree"|"streetlamp"|"flowerbed"|"hydrant"|"newsbox"; solid:boolean };
+// Deliberately off the outer edge: these pockets sit beside the sidewalk in the
+// yard, where moving out of the road becomes an actual choice.
 export const EDGE_PROPS: EdgeProp[] = [];
-for(let i=0; i<36; i++) {
-  const at=1.5+i*2.5;
-  for (const side of ["left","right"] as const) {
-    const x=side==="left"?28:612;
-    // Only place props where a building footprint will not overlap them.
-    if(BUILDINGS.some(b=>Math.abs(b.x-x)<72 && Math.abs(b.at-at)<1.0)) continue;
-    const offset=side==="left"?0:2;
+for(let i=0;i<59;i++){
+  const at=.8+i*1.5;
+  for(const side of ["left","right"] as const){
+    const offset=side==="left"?0:2, left=side==="left";
+    const inner=([128,141,153,135,148,155] as const)[(i+offset)%6];
+    const x=left?inner:640-inner;
+    if(!junctionClear(at,1.35)) continue;
+    if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side&&Math.abs(s.at-at)<1.35)) continue;
+    if(BUILDINGS.some(b=>Math.abs(b.x-x)<width(b)+20 && Math.abs(b.at-at)*90<depth(b)+18)) continue;
     const kind=(["tree","streetlamp","flowerbed","hydrant","newsbox","tree"] as const)[(i+offset)%6];
+    if(HOUSTON_ROUTE.hazards.some(h=>h.kind!=="car"&&Math.abs(h.at-at)<.75&&Math.abs((h.x??[188,245,320,395,452][h.lane])-x)<45)) continue;
     EDGE_PROPS.push({id:`prop-${i}-${side}`,at,x,kind,solid:kind!=="flowerbed"});
   }
 }

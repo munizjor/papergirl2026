@@ -17,7 +17,7 @@ Open the local URL printed by Vite. `npm test` runs deterministic gameplay regre
 ## Play
 
 - Arrow Left/Right or A/D: steer. Space: throw. Up: jump. P/Escape: pause. Enter: start. Touch: four independent controls, with simultaneous steering and throwing, and a pause button. Expand fills the browser viewport and uses native fullscreen when supported; iPhone Safari may retain browser chrome. Portrait reveals more of the route ahead instead of stretching the art. The timer freezes when the tab is hidden or loses focus.
-- Ride one authored 90-second route with twelve delivery opportunities and first three delivery stops with traffic on the opposite side. Enter the marked road lane for near subscribers; five deeper homes need a sidewalk delivery. Timing is deliberately generous. Cars move independently from the start and stay frequent throughout the route. Ride across the whole street, sidewalks, and lawns; sidewalks and grass slow the bike. Houses and solid edge props have ground-footprint collisions and rebound recovery. Dogs and cats briefly chase the rider then retreat. Steer around tall hazards; jump bins or outride pets. Collect bundles near the center.
+- Ride one authored 90-second route with twelve delivery opportunities and first three delivery stops with traffic on the opposite side. Enter the marked road lane for near subscribers; five deeper homes need a sidewalk delivery. Timing is deliberately generous. Cars move independently from the start and stay frequent throughout the route. Three cross-street intersections have cars crossing from both directions and making curved turns onto the main road; the vehicle sprite, collision bounds, and warnings use the actual world trajectory. Ride across the whole street, sidewalks, and lawns; sidewalks and grass slow the bike. Dense residential/commercial parcels include warehouses, strip malls, shops, apartments and supply buildings with sidewalk-adjacent inset obstacles. Buildings and solid yard props have ground-footprint collisions and rebound recovery. Dogs and cats briefly chase the rider then retreat. Steer around tall hazards; jump bins or outride pets. Collect bundles near the center.
 - 8 deliveries = bronze, 10 = silver, all 12 = gold, provided the route is completed with the bike intact. A miss costs a paper if thrown early, but does not cost a life or time. Three crashes end the route.
 
 ## Architecture
@@ -26,7 +26,7 @@ Open the local URL printed by Vite. `npm test` runs deterministic gameplay regre
 - `src/route.ts`: deterministic authored data for Houston. Add future locations as separate route data after acceptance.
 - `src/sim.ts`: framework-independent fixed-step game rules, explicitly testable without a browser.
 - `src/main.ts`: Phaser scene, keyboard/touch input, camera, responsive UI, local scoring, presentation feedback.
-- `public/art/`: original limited-palette sprite art created for this rebuild, reproducible through `tools/make_art.py` and `tools/cat_art.py` (Python with Pillow). No original game's visual/audio material was required. Audio is intentionally not implemented in this first playability slice.
+- `public/art/`: original limited-palette sprite art created for this rebuild, reproducible through `tools/make_art.py` `tools/cat_art.py`, and `tools/make_commercial_art.py` (Python with Pillow). No original game's visual/audio material was required. Audio is intentionally not implemented in this first playability slice.
 
 ## Scope and limitations
 

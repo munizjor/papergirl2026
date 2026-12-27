@@ -1,3 +1,4 @@
+import { trafficPose, carOverlapsRider } from "./traffic.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
@@ -89,10 +90,11 @@ export class Simulation {
     return h.x ?? [WALK_LEFT, 245, 320, 395, WALK_RIGHT][h.lane];
   }
   hazardX(h: Hazard) {
-    return this.animalX.get(h.id) ?? this.hazardBaseX(h);
+    return h.kind === "car" ? trafficPose(h,this.time).x : this.animalX.get(h.id) ?? this.hazardBaseX(h);
   }
   hazardY(h: Hazard) {
-    const speed = h.kind === "car" ? (h.direction === "same" ? 45 : 154) : ROAD_SPEED;
+    if (h.kind === "car") return trafficPose(h,this.time).y;
+    const speed = ROAD_SPEED;
     if (isAnimal(h)) {
       const k = this.time - h.at;
       // Animals approach from ahead, match the rider briefly, then fall behind.
@@ -110,11 +112,12 @@ export class Simulation {
     this.invuln = Math.max(0, this.invuln - dt);
     this.reload = Math.max(0, this.reload - dt);
     this.jump = Math.max(0, this.jump - dt);
+    const onCrossStreet=HOUSTON_ROUTE.intersections.some(j=>Math.abs(this.time-j.at)*ROAD_SPEED<58);
     this.x = Math.max(
       MIN_X,
       Math.min(
         MAX_X,
-        this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (isSidewalk(this.x) ? 150 : this.x<160 || this.x>480 ? 130 : 185) * dt,
+        this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (onCrossStreet ? 185 : isSidewalk(this.x) ? 150 : this.x<160 || this.x>480 ? 130 : 185) * dt,
       ),
     );
     if (input.jump && this.jump === 0) {
@@ -175,8 +178,9 @@ export class Simulation {
       if (this.hit.has(h.id)) continue;
       const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
       if (
-        (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < (h.kind === "car" ? 32 : 15)) &&
-        Math.abs(this.x - this.hazardX(h)) < (h.kind === "car" ? 29 : isAnimal(h) ? 20 : 19) &&
+        (h.kind === "car" ? carOverlapsRider(trafficPose(h,this.time),this.x) :
+         (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < 15) &&
+         Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19)) &&
         (tall ||
           this.jump === 0 ||
           Math.sin(Math.PI * (1 - this.jump / 0.76)) * 42 < 15) &&
@@ -195,8 +199,8 @@ export class Simulation {
     // Buildings/props are static world geometry, shared with the renderer.
     if (this.invuln === 0) {
       const building = BUILDINGS.find(b => !this.hit.has(b.id) &&
-        Math.abs(this.x-b.x) < 36*b.scale+10 &&
-        Math.abs(this.y(b.at)-PLAYER_Y-9) < 20*b.scale+8);
+        Math.abs(this.x-b.x) < (b.halfWidth ?? 36*b.scale)+10 &&
+        Math.abs(this.y(b.at)-PLAYER_Y-9) < (b.halfDepth ?? 20*b.scale)+8);
       const prop = EDGE_PROPS.find(p => p.solid && !this.hit.has(p.id) &&
         Math.abs(this.x-p.x) < (p.kind==="tree"?23:18) &&
         Math.abs(this.y(p.at)-PLAYER_Y) < 17);
@@ -204,7 +208,7 @@ export class Simulation {
         this.hit.add((building ?? prop)!.id);
         this.lives--;
         this.invuln=1.6;
-        this.signals.push({kind:"crash",text:building?"WATCH THE HOUSE!":"WATCH THE YARD!"});
+        this.signals.push({kind:"crash",text:building?"WATCH THE BUILDING!":"WATCH THE YARD!"});
         // A hit rebounds toward the road; one collision cannot trap the rider.
         const towardsRoad = this.x<320?1:-1;
         this.x=Math.max(MIN_X,Math.min(MAX_X,this.x+towardsRoad*25));

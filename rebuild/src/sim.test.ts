@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS } from "./route.ts";
+import { trafficPose } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function advance(s: Simulation, until: number) {
   while (s.time + STEP < until && s.mode === "playing") s.tick(STEP, idle);
@@ -161,4 +162,15 @@ test("solid house and edge-prop footprints cause one fair bump and recovery",()=
  s.start();const p=EDGE_PROPS.find(p=>p.solid&&p.at>20)!;
  s.x=p.x;s.time=p.at;
  s.tick(STEP,idle);assert.equal(s.lives,2);assert.ok(s.hit.has(p.id));
+});
+
+// Collision integrates the shared vehicle poses, including rotated vehicles.
+test("crossing and merging vehicles can hit a rider but leave an alternate path",()=>{
+ const cross=HOUSTON_ROUTE.hazards.find(h=>h.movement==="cross")!;
+ const turn=HOUSTON_ROUTE.hazards.find(h=>h.movement==="turn")!;
+ for(const [h,t,safeX] of [[cross,cross.intersectionAt!,345],[turn,23.02,245]] as const){
+  const s=new Simulation();s.start();s.time=t;s.x=trafficPose(h,t).x;s.jump=.38;
+  s.tick(STEP,idle);assert.ok(s.hit.has(h.id));assert.equal(s.lives,2);
+  s.start();s.time=t;s.x=safeX;s.tick(STEP,idle);assert.equal(s.lives,3);
+ }
 });

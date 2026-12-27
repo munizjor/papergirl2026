@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import "./styles.css";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, subscriberX } from "./route.ts";
+import { trafficPose } from "./traffic.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
 const W = 640,
   H = 420,
@@ -180,6 +181,9 @@ class RouteScene extends Phaser.Scene {
   private stripes!: Phaser.GameObjects.Graphics;
   private marker!: Phaser.GameObjects.Graphics;
   private paths!: Phaser.GameObjects.Graphics;
+  private lots!: Phaser.GameObjects.Graphics;
+  private junctionMarkings!: Phaser.GameObjects.Graphics;
+  private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
   private scenery: { sprite: Phaser.GameObjects.Image; at: number }[] = [];
   private houses = new Map<
@@ -220,6 +224,7 @@ class RouteScene extends Phaser.Scene {
       "house2",
       "house3",
       "house4",
+      "warehouse", "stripmall", "cornerstore", "apartments", "supply",
       "newsbox",
       "streetlamp",
       "flowerbed",
@@ -256,7 +261,13 @@ class RouteScene extends Phaser.Scene {
     curb.fillStyle(0xf2d0a0).fillRect(201, WORLD_TOP, 4, MAX_VIEW_H).fillRect(435, WORLD_TOP, 4, MAX_VIEW_H);
     curb.fillStyle(0x1f2629).fillRect(205, WORLD_TOP, 3, MAX_VIEW_H).fillRect(432, WORLD_TOP, 3, MAX_VIEW_H);
     this.stripes = this.add.graphics();
+    this.lots = this.add.graphics().setDepth(.25);
     this.paths = this.add.graphics().setDepth(0.5);
+    for(const j of HOUSTON_ROUTE.intersections) {
+      const road=this.add.tileSprite(0,0,W,116,"road-tile").setOrigin(0,.5).setDepth(.65);
+      this.junctions.push({at:j.at,road});
+    }
+    this.junctionMarkings=this.add.graphics().setDepth(.8);
     this.marker = this.add.graphics().setDepth(4);
     const banner = this.add
       .text(12, 8, "06:00 AM  /  HOUSTON", {
@@ -274,8 +285,8 @@ class RouteScene extends Phaser.Scene {
       this.props.push({sprite,at:prop.at});
     }
     for (const building of BUILDINGS.filter(b=>!b.subscriber)) {
-      const sprite=this.add.image(building.x,0,"house"+building.variant)
-        .setScale(building.scale).setOrigin(.5,.9).setTint(0xc3c9b4).setDepth(1.5);
+      const sprite=this.add.image(building.x,0,building.art ?? "house"+building.variant)
+        .setScale(building.scale).setOrigin(.5,.9).setTint(building.art?0xffffff:0xe5e7d2).setDepth(1.5);
       this.scenery.push({sprite,at:building.at});
     }
     for (const [i, t] of HOUSTON_ROUTE.subscribers.entries()) {
@@ -402,6 +413,56 @@ class RouteScene extends Phaser.Scene {
       this.stripes.fillRect(209, y, 5, 18);
       this.stripes.fillRect(426, y, 5, 18);
     }
+    // Visible neighborhood parcels, contrasting lawns and laid driveways.
+    this.lots.clear();
+    for (const b of BUILDINGS) {
+      const y=PLAYER_Y+(t-b.at)*ROAD_SPEED;
+      if(y<viewTop-125 || y>H+110) continue;
+      const left=b.x<320, lotX=left?4:484, lotWidth=152;
+      const commercial=!!b.art;
+      if(commercial) {
+        const padY=y-52;
+        this.lots.fillStyle(0x63747a,.96).fillRect(lotX,padY,lotWidth,108);
+        this.lots.lineStyle(1,0x9ba7a1,.8).strokeRect(lotX+2,padY+2,lotWidth-4,104);
+        this.lots.fillStyle(0x6e7b7d).fillRect(left?145:480,y+8,15,38);
+        this.lots.lineStyle(1,0xe0d6a8,.9);
+        for(let slot=0;slot<5;slot++) {
+          const x=lotX+12+slot*24;
+          this.lots.lineBetween(x,y+20,x,y+48);
+        }
+      } else {
+        const parcelColor=(b.variant%2===0?0x71915b:0x829e65);
+        this.lots.fillStyle(parcelColor,.82).fillRect(lotX,y-67,lotWidth,92);
+        this.lots.lineStyle(1,0x536f50,.8).strokeRect(lotX+1,y-66,lotWidth-2,90);
+        const from=left?Math.min(b.x+12,145):480;
+        const to=left?160:Math.max(b.x-12,495);
+        const width=to-from;
+        this.lots.fillStyle(0xb1ab92,.9).fillRect(from,y+1,width,20);
+        this.lots.lineStyle(1,0xe3d8b8,.55).lineBetween(from,y+3,to,y+3);
+      }
+    }
+    // Cross streets move with the neighborhood and visually interrupt the curb/sidewalk.
+    this.junctionMarkings.clear();
+    for(const j of this.junctions) {
+      const y=PLAYER_Y+(t-j.at)*ROAD_SPEED;
+      const visible=y>viewTop-65&&y<H+65;
+      j.road.setY(y).setVisible(visible);
+      if(!visible) continue;
+      this.junctionMarkings.fillStyle(0x34434a,.75).fillRect(0,y-59,W,2).fillRect(0,y+57,W,2);
+      this.junctionMarkings.fillStyle(0xe4c370,.9);
+      for(let x=9;x<195;x+=54) this.junctionMarkings.fillRect(x,y-2,29,4);
+      for(let x=447;x<W;x+=54) this.junctionMarkings.fillRect(x,y-2,29,4);
+      this.junctionMarkings.fillStyle(0xeff0d7,.9);
+      // Zebra crossings north/south of the junction and at the side street mouths.
+      for(let x=212;x<430;x+=22) {
+        this.junctionMarkings.fillRect(x,y-55,11,15);
+        this.junctionMarkings.fillRect(x,y+40,11,15);
+      }
+      for(let yy=y-38;yy<y+36;yy+=18) {
+        this.junctionMarkings.fillRect(173,yy,18,9);
+        this.junctionMarkings.fillRect(449,yy,18,9);
+      }
+    }
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
       p.sprite.setY(y).setVisible(y>viewTop-95 && y<H+100);
@@ -454,18 +515,27 @@ class RouteScene extends Phaser.Scene {
     }
     for (const h of HOUSTON_ROUTE.hazards) {
       const a = this.hazards.get(h.id)!;
-      const x = sim.hazardX(h), y = sim.hazardY(h),
-        visible = y > viewTop-65 && y < H + 60;
+      const pose=h.kind==="car"?trafficPose(h,t):null;
+      const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
+        visible = x>-65 && x<W+65 && y > viewTop-65 && y < H + 60;
       a.sprite.setVisible(visible).setPosition(x, y);
+      if(pose) a.sprite.setAngle(pose.angle);
       if (isAnimal(h)) {
         a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
         a.sprite.setFlipX(sim.x > x);
       }
-      const warning = h.at - t > 0 && h.at - t < 2.6;
+      const aheadTime=h.at-t;
+      // Junction vehicles are telegraphed by the street itself and actual approach
+      // position, not the turn apex time. The warning can remain after merging.
+      const junctionAhead=h.intersectionAt!==undefined ? h.intersectionAt-t : Infinity;
+      const enteringJunction=!!h.movement && h.movement!=="straight" && junctionAhead>-.35 && junctionAhead<2.6;
+      const approachingCar=!!pose && y<PLAYER_Y && y>PLAYER_Y-(h.direction==="same"?45:154)*2.6;
+      const warning = enteringJunction || approachingCar || (aheadTime>-.25 && aheadTime<2.6);
+      const warningVisible = visible || (enteringJunction && y>viewTop-65 && y<H+60);
       a.warning
-        .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : "!")
-        .setVisible(visible && !sim.hit.has(h.id) && (warning || sim.chasing(h)))
-        .setPosition(x, Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
+        .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : h.movement==="cross" ? "CROSS!" : h.movement==="turn" ? "TURN!" : "!")
+        .setVisible(warningVisible && !sim.hit.has(h.id) && (warning || sim.chasing(h)))
+        .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
     }
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;
@@ -498,16 +568,17 @@ class RouteScene extends Phaser.Scene {
     } else this.paper.setVisible(false);
     if (sim.mode === "playing") {
       if (sim.time >= this.noticeUntil) {
+        const junction=HOUSTON_ROUTE.intersections.find(j=>j.at-t>0&&j.at-t<2.2);
         notice.textContent = available
           ? sim.canDeliver(available) ? `THROW ${available.side.toUpperCase()}!` : `${available.side.toUpperCase()} ${available.setback ? "SIDEWALK" : "ROAD LANE"}!`
-          : next
+          : junction ? "INTERSECTION • CHECK CROSS TRAFFIC" : next
             ? `NEXT: ${next.side.toUpperCase()} ${next.setback ? "SIDEWALK" : "ROAD"} IN ${Math.max(0, Math.ceil(next.at - t))}s`
             : "FINISH THE ROUTE";
       }
       hint.textContent =
         sim.time < 18
           ? "Gold marker = subscriber. Ride into the highlighted road or sidewalk lane, then throw. Avoid traffic."
-          : "Ride anywhere, but dodge homes, yard obstacles and traffic. Jump bins, outride pets. Setback homes need the sidewalk.";
+          : "Dodge buildings, yard obstacles and cars at intersections. Jump bins, outride pets. Setback homes need the sidewalk.";
     }
   }
 }
