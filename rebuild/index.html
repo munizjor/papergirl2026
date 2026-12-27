@@ -15,7 +15,11 @@
           <span class="logo">✦</span
           ><span>PAPERGIRL<span class="year"> 2026</span></span>
         </div>
-        <span class="edition">HOUSTON EDITION / 01</span>
+        <div class="header-actions">
+          <span class="edition">HOUSTON EDITION / 01</span>
+          <button id="fullscreen" type="button" aria-label="Expand game"
+            aria-pressed="false" title="Expand game">⛶</button>
+        </div>
       </header>
       <main>
         <div id="hud" class="hud" aria-live="off">
@@ -53,7 +57,7 @@
             aria-live="polite"
           ></div>
         </div>
-        <div class="controls" aria-label="Bike controls">
+        <div class="controls" role="group" aria-label="Bike controls">
           <div class="control-group">
             <button data-control="left" aria-label="Steer left">
               ◀ <small>LEFT</small></button

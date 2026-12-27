@@ -16,8 +16,8 @@ Open the local URL printed by Vite. `npm test` runs deterministic gameplay regre
 
 ## Play
 
-- Arrow Left/Right or A/D: steer. Space: throw. Up: jump. P/Escape: pause. Enter: start. Touch: four direct controls and a pause button. The timer freezes when the tab is hidden or loses focus.
-- Ride one authored 90-second route with twelve delivery opportunities and a hazard-free first three deliveries. Enter the marked road lane for near subscribers; five deeper homes need a sidewalk delivery. Timing is deliberately generous. Cars have independent velocities and directions, sidewalks are slower, dogs and cats briefly chase the rider then retreat, and stationary curb hazards include trees and mailboxes. Steer around tall hazards; jump bins or outride pets. Collect bundles near the center.
+- Arrow Left/Right or A/D: steer. Space: throw. Up: jump. P/Escape: pause. Enter: start. Touch: four independent controls, with simultaneous steering and throwing, and a pause button. Expand fills the browser viewport and uses native fullscreen when supported; iPhone Safari may retain browser chrome. Portrait reveals more of the route ahead instead of stretching the art. The timer freezes when the tab is hidden or loses focus.
+- Ride one authored 90-second route with twelve delivery opportunities and first three delivery stops with traffic on the opposite side. Enter the marked road lane for near subscribers; five deeper homes need a sidewalk delivery. Timing is deliberately generous. Cars move independently from the start and stay frequent throughout the route. Ride across the whole street, sidewalks, and lawns; sidewalks and grass slow the bike. Houses and solid edge props have ground-footprint collisions and rebound recovery. Dogs and cats briefly chase the rider then retreat. Steer around tall hazards; jump bins or outride pets. Collect bundles near the center.
 - 8 deliveries = bronze, 10 = silver, all 12 = gold, provided the route is completed with the bike intact. A miss costs a paper if thrown early, but does not cost a life or time. Three crashes end the route.
 
 ## Architecture
@@ -30,4 +30,4 @@ Open the local URL printed by Vite. `npm test` runs deterministic gameplay regre
 
 ## Scope and limitations
 
-A first playable route, not a full production game. No shared leaderboard (the legacy PHP file endpoint accepted arbitrary client scores and mutable local JSON, so it is not carried over), no additional cities, no remote account system, no gamepad mapping yet. The next iteration should be guided by player testing and accessibility/compatibility review, not simply add content. Preserve original community-delivery theme while keeping the mechanics approachable.
+A first playable route, not a full production game. No shared leaderboard (the legacy PHP file endpoint accepted arbitrary client scores and mutable local JSON, so it is not carried over), no additional cities, no remote account system, no gamepad mapping yet. No service worker or installed-app cache is used. Mobile browser tests use real simulated touch input; physical iPhone Safari remains a playtest target. The next iteration should be guided by player testing and accessibility/compatibility review, not simply add content. Preserve original community-delivery theme while keeping the mechanics approachable.

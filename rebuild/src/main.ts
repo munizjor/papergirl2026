@@ -1,9 +1,12 @@
 import Phaser from "phaser";
 import "./styles.css";
-import { HOUSTON_ROUTE } from "./route.ts";
+import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, subscriberX } from "./route.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
 const W = 640,
   H = 420,
+  MAX_VIEW_H = 1100,
+  WORLD_TOP = H - MAX_VIEW_H,
   sim = new Simulation();
 const get = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
@@ -17,21 +20,9 @@ let best = 0;
 try {
   best = Number(localStorage.getItem("papergirl_houston_best_v1") || 0) || 0;
 } catch {}
-const held = new Set<string>(),
-  pointers = new Map<number, string>();
-let throwEdge = false,
-  jumpEdge = false;
-const active = (key: string) =>
-  held.has(key) || Array.from(pointers.values()).includes(key);
-function clearInput() {
-  held.clear();
-  pointers.clear();
-  throwEdge = false;
-  jumpEdge = false;
-  document
-    .querySelectorAll("[data-control]")
-    .forEach((b) => b.classList.remove("active"));
-}
+const controls = new ControlState();
+bindControlButtons(document, controls, () => sim.mode === "playing");
+function clearInput() { controls.clear(); }
 function text(id: string, value: string) {
   const el = get(id);
   if (el.textContent !== value) el.textContent = value;
@@ -107,7 +98,7 @@ function results() {
   notice.textContent = "";
   hud();
 }
-const map: Record<string, string> = {
+const map: Record<string, ControlRole> = {
   ArrowLeft: "left",
   a: "left",
   A: "left",
@@ -138,15 +129,11 @@ window.addEventListener("keydown", (e) => {
   )
     return;
   e.preventDefault();
-  if (!e.repeat) {
-    if (role === "throw") throwEdge = true;
-    if (role === "jump") jumpEdge = true;
-  }
-  held.add(role);
+  if (!e.repeat) controls.pressKey(role);
 });
 window.addEventListener("keyup", (e) => {
   const role = map[e.key];
-  if (role) held.delete(role);
+  if (role) controls.releaseKey(role);
 });
 window.addEventListener("blur", () => {
   if (sim.mode === "playing") setPaused();
@@ -155,28 +142,33 @@ window.addEventListener("blur", () => {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden && sim.mode === "playing") setPaused();
 });
-for (const b of document.querySelectorAll<HTMLButtonElement>(
-  "[data-control]",
-)) {
-  const role = b.dataset.control!;
-  b.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    if (sim.mode !== "playing") return;
-    b.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId, role);
-    b.classList.add("active");
-    if (role === "throw") throwEdge = true;
-    if (role === "jump") jumpEdge = true;
-  });
-  const up = (e: PointerEvent) => {
-    pointers.delete(e.pointerId);
-    if (!Array.from(pointers.values()).includes(role))
-      b.classList.remove("active");
-  };
-  b.addEventListener("pointerup", up);
-  b.addEventListener("pointercancel", up);
-  b.addEventListener("lostpointercapture", up);
+window.addEventListener("pagehide", clearInput);
+window.addEventListener("orientationchange", clearInput);
+const full=get<HTMLButtonElement>("fullscreen");
+const shell=document.querySelector<HTMLElement>(".shell")!;
+function immersive(active:boolean) {
+  document.body.classList.toggle("immersive",active);
+  full.setAttribute("aria-pressed",String(active));
+  full.setAttribute("aria-label",active?"Exit expanded game":"Expand game");
+  full.title=active?"Exit expanded game":"Expand game";
+  clearInput();
 }
+let nativeFullscreen=false;
+full.onclick=async()=>{
+  if(document.body.classList.contains("immersive")) {
+    immersive(false);
+    if(document.fullscreenElement) try { await document.exitFullscreen(); } catch {}
+  } else {
+    immersive(true);
+    if(shell.requestFullscreen && document.fullscreenEnabled) {
+      try { await shell.requestFullscreen(); nativeFullscreen=true; } catch { /* Safari CSS expansion remains usable */ }
+    }
+  }
+};
+document.addEventListener("fullscreenchange",()=>{
+  if(document.fullscreenElement===shell){ nativeFullscreen=true;immersive(true); }
+  else if(nativeFullscreen){ nativeFullscreen=false;immersive(false); }
+});
 get("start").onclick = start;
 pause.onclick = setPaused;
 class RouteScene extends Phaser.Scene {
@@ -188,7 +180,7 @@ class RouteScene extends Phaser.Scene {
   private stripes!: Phaser.GameObjects.Graphics;
   private marker!: Phaser.GameObjects.Graphics;
   private paths!: Phaser.GameObjects.Graphics;
-  private props: Phaser.GameObjects.Image[] = [];
+  private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
   private scenery: { sprite: Phaser.GameObjects.Image; at: number }[] = [];
   private houses = new Map<
     string,
@@ -254,15 +246,15 @@ class RouteScene extends Phaser.Scene {
       this.load.image(k, base + k + ".png");
   }
   create() {
-    this.grass = this.add.tileSprite(0, 0, W, H, "grass-tile").setOrigin(0);
-    this.road = this.add.tileSprite(205, 0, 230, H, "road-tile").setOrigin(0);
+    this.grass = this.add.tileSprite(0, WORLD_TOP, W, MAX_VIEW_H, "grass-tile").setOrigin(0);
+    this.road = this.add.tileSprite(205, WORLD_TOP, 230, MAX_VIEW_H, "road-tile").setOrigin(0);
     this.walkway = [
-      this.add.tileSprite(160, 0, 41, H, "walk-tile").setOrigin(0),
-      this.add.tileSprite(439, 0, 41, H, "walk-tile").setOrigin(0),
+      this.add.tileSprite(160, WORLD_TOP, 41, MAX_VIEW_H, "walk-tile").setOrigin(0),
+      this.add.tileSprite(439, WORLD_TOP, 41, MAX_VIEW_H, "walk-tile").setOrigin(0),
     ];
     const curb = this.add.graphics();
-    curb.fillStyle(0xf2d0a0).fillRect(201, 0, 4, H).fillRect(435, 0, 4, H);
-    curb.fillStyle(0x1f2629).fillRect(205, 0, 3, H).fillRect(432, 0, 3, H);
+    curb.fillStyle(0xf2d0a0).fillRect(201, WORLD_TOP, 4, MAX_VIEW_H).fillRect(435, WORLD_TOP, 4, MAX_VIEW_H);
+    curb.fillStyle(0x1f2629).fillRect(205, WORLD_TOP, 3, MAX_VIEW_H).fillRect(432, WORLD_TOP, 3, MAX_VIEW_H);
     this.stripes = this.add.graphics();
     this.paths = this.add.graphics().setDepth(0.5);
     this.marker = this.add.graphics().setDepth(4);
@@ -274,44 +266,21 @@ class RouteScene extends Phaser.Scene {
         backgroundColor: "#203b3ad9",
         padding: { x: 7, y: 4 },
       })
-      .setDepth(9);
+      .setDepth(9).setScrollFactor(0);
     banner.setShadow(1, 1, "#182b31", 0, true, true);
-    for (let i = 0; i < 12; i++) {
-      const p = this.add
-        .image(
-          i % 2 ? 614 : 27,
-          0,
-          ["tree", "streetlamp", "flowerbed", "hydrant", "newsbox", "tree"][
-            i % 6
-          ],
-        )
-        .setOrigin(0.5, 0.9)
-        .setScale(i % 3 === 0 ? 0.85 : 1)
-        .setDepth(1);
-      this.props.push(p);
+    for (const prop of EDGE_PROPS) {
+      const sprite=this.add.image(prop.x,0,prop.kind)
+        .setOrigin(.5,.9).setScale(.9).setDepth(1);
+      this.props.push({sprite,at:prop.at});
     }
-    for (let at = -2; at < 94; at += 2.8) {
-      for (const side of ["left", "right"] as const) {
-        if (
-          HOUSTON_ROUTE.subscribers.some(
-            (s) => s.side === side && Math.abs(s.at - at) < 2.3,
-          )
-        )
-          continue;
-        const i = Math.round(at / 2.8);
-        if ((i + (side === "left" ? 0 : 1)) % 3 === 0) continue;
-        const sprite = this.add
-          .image(side === "left" ? 100 : 540, 0, "house" + ((i + 5) % 5))
-          .setScale(1.04)
-          .setOrigin(0.5, 0.9)
-          .setTint(0xc3c9b4)
-          .setDepth(1.5);
-        this.scenery.push({ sprite, at });
-      }
+    for (const building of BUILDINGS.filter(b=>!b.subscriber)) {
+      const sprite=this.add.image(building.x,0,"house"+building.variant)
+        .setScale(building.scale).setOrigin(.5,.9).setTint(0xc3c9b4).setDepth(1.5);
+      this.scenery.push({sprite,at:building.at});
     }
     for (const [i, t] of HOUSTON_ROUTE.subscribers.entries()) {
       const left = t.side === "left",
-        x = t.setback ? (left ? 66 : 574) : (left ? 105 : 535),
+        x = subscriberX(t),
         boxX = t.setback ? (left ? 153 : 487) : (left ? 201 : 439);
       this.houses.set(t.id, {
         house: this.add
@@ -342,7 +311,7 @@ class RouteScene extends Phaser.Scene {
       this.hazards.set(h.id, {
         sprite: this.add
           .image(sim.hazardX(h), 0, key)
-          .setOrigin(0.5, 0.8)
+          .setOrigin(0.5, h.kind === "car" ? 0.5 : 0.8)
           .setScale(h.kind === "car" ? 1 : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
           .setAngle(h.kind === "car" && h.direction === "oncoming" ? 180 : 0)
           .setDepth(5),
@@ -389,20 +358,9 @@ class RouteScene extends Phaser.Scene {
     }
     if (sim.mode === "playing") {
       this.accumulator += Math.min(0.12, dtMs / 1000);
-      let first = true;
       while (this.accumulator >= STEP) {
-        const inp: Input = {
-          left: active("left"),
-          right: active("right"),
-          throw: first && throwEdge,
-          jump: first && jumpEdge,
-        };
+        const inp: Input = controls.sample();
         sim.tick(STEP, inp);
-        if (first) {
-          throwEdge = false;
-          jumpEdge = false;
-          first = false;
-        }
         this.accumulator -= STEP;
       }
       for (const e of sim.signals.splice(0)) {
@@ -427,25 +385,30 @@ class RouteScene extends Phaser.Scene {
     if (sim.mode === "results" && this.lastMode !== "results") results();
     this.lastMode = sim.mode;
     hud();
+    const viewHeight=this.scale.gameSize.height;
+    const viewTop=H-viewHeight;
+    if(this.cameras.main.height!==viewHeight) this.cameras.main.setSize(W,viewHeight);
+    this.cameras.main.setScroll(0,viewTop);
     const t = sim.mode === "title" ? 0 : sim.time,
       scroll = t * ROAD_SPEED;
     this.road.tilePositionY = -scroll;
     this.grass.tilePositionY = -scroll;
     for (const a of this.walkway) a.tilePositionY = -scroll;
     this.stripes.clear().fillStyle(0xe4c370, 0.85);
-    for (let y = -40 + (scroll % 64); y < H; y += 64)
+    for (let y = -Math.ceil(viewHeight/64)*64 - 40 + (scroll % 64); y < H; y += 64)
       this.stripes.fillRect(317, y, 6, 28);
     this.stripes.fillStyle(0x9db0a0, 0.65);
-    for (let y = scroll % 96; y < H; y += 96) {
+    for (let y = -Math.ceil(viewHeight/96)*96 + scroll % 96; y < H; y += 96) {
       this.stripes.fillRect(209, y, 5, 18);
       this.stripes.fillRect(426, y, 5, 18);
     }
-    for (const [i, p] of this.props.entries()) {
-      p.y = ((scroll * 0.99 + i * 111) % (H + 150)) - 80;
+    for (const p of this.props) {
+      const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
+      p.sprite.setY(y).setVisible(y>viewTop-95 && y<H+100);
     }
     for (const s of this.scenery) {
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED;
-      s.sprite.setY(y).setVisible(y > -95 && y < H + 100);
+      s.sprite.setY(y).setVisible(y > viewTop-95 && y < H + 100);
     }
     const next = HOUSTON_ROUTE.subscribers.find(
       (s) =>
@@ -457,7 +420,7 @@ class RouteScene extends Phaser.Scene {
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED,
-        visible = y > -90 && y < H + 70;
+        visible = y > viewTop-90 && y < H + 70;
       const delivered = sim.delivered.has(s.id),
         on = available?.id === s.id;
       const boxX = s.setback ? (s.side === "left" ? 153 : 487) : (s.side === "left" ? 201 : 439);
@@ -492,7 +455,7 @@ class RouteScene extends Phaser.Scene {
     for (const h of HOUSTON_ROUTE.hazards) {
       const a = this.hazards.get(h.id)!;
       const x = sim.hazardX(h), y = sim.hazardY(h),
-        visible = y > -65 && y < H + 60;
+        visible = y > viewTop-65 && y < H + 60;
       a.sprite.setVisible(visible).setPosition(x, y);
       if (isAnimal(h)) {
         a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
@@ -502,13 +465,13 @@ class RouteScene extends Phaser.Scene {
       a.warning
         .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : "!")
         .setVisible(visible && !sim.hit.has(h.id) && (warning || sim.chasing(h)))
-        .setPosition(x, Math.max(25, y - (h.kind === "tree" ? 62 : 45)));
+        .setPosition(x, Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
     }
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;
       this.bundles[i]
         .setY(PLAYER_Y + (t - at) * ROAD_SPEED)
-        .setVisible(!sim.collected.has(i) && Math.abs(at - t) < 4);
+        .setVisible(!sim.collected.has(i) && PLAYER_Y+(t-at)*ROAD_SPEED > viewTop-20 && PLAYER_Y+(t-at)*ROAD_SPEED < H+20);
     }
     const altitude =
       sim.jump > 0 ? Math.sin(Math.PI * (1 - sim.jump / 0.76)) * 42 : 0;
@@ -543,12 +506,12 @@ class RouteScene extends Phaser.Scene {
       }
       hint.textContent =
         sim.time < 18
-          ? "Gold marker = subscriber. Ride into the highlighted road or sidewalk lane, then throw."
-          : "Cars move on the road. Steer around trees and mailboxes; jump bins, outride pets. Setback houses need the sidewalk.";
+          ? "Gold marker = subscriber. Ride into the highlighted road or sidewalk lane, then throw. Avoid traffic."
+          : "Ride anywhere, but dodge homes, yard obstacles and traffic. Jump bins, outride pets. Setback homes need the sidewalk.";
     }
   }
 }
-new Phaser.Game({
+const game = new Phaser.Game({
   type: Phaser.AUTO,
   parent: "game",
   width: W,
@@ -561,3 +524,14 @@ new Phaser.Game({
   scene: [RouteScene],
   audio: { noAudio: true },
 });
+
+const gameParent=get("game");
+function adaptViewport() {
+  const rect=gameParent.getBoundingClientRect();
+  if(rect.width<1||rect.height<1||!game.scale) return;
+  const wanted=Math.max(H,Math.min(MAX_VIEW_H,Math.round(W*rect.height/rect.width)));
+  if(game.scale.gameSize.height!==wanted) game.scale.setGameSize(W,wanted);
+}
+const observer=new ResizeObserver(adaptViewport);
+observer.observe(gameParent);
+game.events.once(Phaser.Core.Events.READY,adaptViewport);

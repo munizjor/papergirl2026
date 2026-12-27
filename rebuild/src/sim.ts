@@ -1,16 +1,16 @@
-import { HOUSTON_ROUTE, type Subscriber, type Hazard } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
-  MIN_X = 175,
-  MAX_X = 465;
+  MIN_X = 28,
+  MAX_X = 612;
 export const WALK_LEFT = 188, WALK_RIGHT = 452;
 export const DELIVERY_RANGE = 25;
 export function deliveryX(t: Subscriber) {
   return t.setback ? (t.side === "left" ? WALK_LEFT : WALK_RIGHT) : (t.side === "left" ? 245 : 395);
 }
 export function isAnimal(h: Hazard) { return h.kind === "cat" || h.kind === "dog"; }
-export function isSidewalk(x: number) { return x <= 203 || x >= 437; }
+export function isSidewalk(x: number) { return (x >= 160 && x <= 203) || (x >= 437 && x <= 480); }
 export type Mode = "title" | "playing" | "paused" | "results";
 export interface Input {
   left: boolean;
@@ -86,7 +86,7 @@ export class Simulation {
       (t.setback ? isSidewalk(this.x) : !isSidewalk(this.x));
   }
   hazardBaseX(h: Hazard) {
-    return [WALK_LEFT, 245, 320, 395, WALK_RIGHT][h.lane];
+    return h.x ?? [WALK_LEFT, 245, 320, 395, WALK_RIGHT][h.lane];
   }
   hazardX(h: Hazard) {
     return this.animalX.get(h.id) ?? this.hazardBaseX(h);
@@ -114,7 +114,7 @@ export class Simulation {
       MIN_X,
       Math.min(
         MAX_X,
-        this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (isSidewalk(this.x) ? 142 : 185) * dt,
+        this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (isSidewalk(this.x) ? 150 : this.x<160 || this.x>480 ? 130 : 185) * dt,
       ),
     );
     if (input.jump && this.jump === 0) {
@@ -190,6 +190,25 @@ export class Simulation {
           this.finish("BIKE DOWN");
           return;
         }
+      }
+    }
+    // Buildings/props are static world geometry, shared with the renderer.
+    if (this.invuln === 0) {
+      const building = BUILDINGS.find(b => !this.hit.has(b.id) &&
+        Math.abs(this.x-b.x) < 36*b.scale+10 &&
+        Math.abs(this.y(b.at)-PLAYER_Y-9) < 20*b.scale+8);
+      const prop = EDGE_PROPS.find(p => p.solid && !this.hit.has(p.id) &&
+        Math.abs(this.x-p.x) < (p.kind==="tree"?23:18) &&
+        Math.abs(this.y(p.at)-PLAYER_Y) < 17);
+      if (building || prop) {
+        this.hit.add((building ?? prop)!.id);
+        this.lives--;
+        this.invuln=1.6;
+        this.signals.push({kind:"crash",text:building?"WATCH THE HOUSE!":"WATCH THE YARD!"});
+        // A hit rebounds toward the road; one collision cannot trap the rider.
+        const towardsRoad = this.x<320?1:-1;
+        this.x=Math.max(MIN_X,Math.min(MAX_X,this.x+towardsRoad*25));
+        if(this.lives<=0) { this.finish("BIKE DOWN"); return; }
       }
     }
     // Authored bundles are fixed middle-lane opportunities; proximity is forgiving.

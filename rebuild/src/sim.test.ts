@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y } from "./sim.ts";
-import { HOUSTON_ROUTE } from "./route.ts";
+import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS } from "./route.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function advance(s: Simulation, until: number) {
   while (s.time + STEP < until && s.mode === "playing") s.tick(STEP, idle);
@@ -9,7 +9,7 @@ function advance(s: Simulation, until: number) {
 test("route is authored and first three delivery stops are safe", () => {
   assert.equal(HOUSTON_ROUTE.duration, 90);
   assert.equal(HOUSTON_ROUTE.subscribers.length, 12);
-  assert.ok(HOUSTON_ROUTE.hazards.every((h) => h.at >= 21));
+  assert.ok(HOUSTON_ROUTE.hazards.filter(h=>h.at<21).every(h=>h.kind==="car"&&h.lane===3));
   assert.equal(new Set(HOUSTON_ROUTE.subscribers.map((t) => t.id)).size, 12);
 });
 test("pause freezes the simulation; restart resets state", () => {
@@ -130,4 +130,35 @@ test("dogs and cats pursue laterally for a bounded period, then retreat", () => 
     assert.ok(!s.chasing(h));
     assert.ok(Math.abs(s.hazardX(h)-base)<3);
   }
+});
+
+test("traffic is visible immediately and frequently throughout the route",()=>{
+ const s=new Simulation();s.start();
+ const cars=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car");
+ const visible=()=>cars.filter(h=>s.hazardY(h)>0&&s.hazardY(h)<420);
+ assert.ok(visible().length>0);
+ let lit=0;
+ for(let time=0;time<90;time+=1){s.time=time; if(visible().length)lit++;}
+ assert.ok(lit>=75,`visible during ${lit} seconds`);
+});
+test("full width is traversable with real steering, grass not a delivery lane",()=>{
+ const s=new Simulation();s.start();
+ // Initial route geometry may hit us; test reachable edges while invulnerable.
+ s.invuln=10;
+ while(s.x>MIN_X) s.tick(STEP,{...idle,left:true});
+ assert.equal(s.x,MIN_X);assert.equal(isSidewalk(s.x),false);
+ while(s.x<MAX_X)s.tick(STEP,{...idle,right:true});
+ assert.equal(s.x,MAX_X);assert.equal(isSidewalk(s.x),false);
+});
+test("solid house and edge-prop footprints cause one fair bump and recovery",()=>{
+ const s=new Simulation();s.start();
+ const b=BUILDINGS.find(b=>b.at>20)!;
+ s.x=b.x;s.time=b.at;
+ s.tick(STEP,idle);
+ assert.equal(s.lives,2);assert.ok(s.hit.has(b.id));
+ for(let i=0;i<20;i++)s.tick(STEP,idle);
+ assert.equal(s.lives,2);
+ s.start();const p=EDGE_PROPS.find(p=>p.solid&&p.at>20)!;
+ s.x=p.x;s.time=p.at;
+ s.tick(STEP,idle);assert.equal(s.lives,2);assert.ok(s.hit.has(p.id));
 });
