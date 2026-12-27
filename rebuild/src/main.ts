@@ -3,19 +3,21 @@ import "./styles.css";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, subscriberX } from "./route.ts";
 import { trafficPose } from "./traffic.ts";
+import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
-const W = 640,
-  H = 420,
-  MAX_VIEW_H = 1100,
-  WORLD_TOP = H - MAX_VIEW_H,
+const W = WORLD_WIDTH,
+  H = BASE_BOTTOM,
+  WORLD_HEIGHT = WORLD_BOTTOM - WORLD_TOP,
   sim = new Simulation();
+let cameraBottom=BASE_BOTTOM;
 const get = <T extends HTMLElement>(id: string) =>
   document.getElementById(id) as T;
 const panel = get("panel"),
   overlay = get("overlay"),
   notice = get("notice"),
   pause = get<HTMLButtonElement>("pause"),
-  hint = get("hint");
+  hint = get("hint"),
+  controlPanel = get("control-panel");
 const initialPanel = panel.innerHTML;
 let best = 0;
 try {
@@ -44,6 +46,7 @@ function hud() {
   const speed=sim.mode === "title" ? 1 : sim.speedFactor;
   text("pace", `PACE: ${Math.round(speed*100)}%`);
   get("pace").classList.toggle("boosted",speed>1.03);
+  controlPanel.inert = sim.mode !== "playing";
   pause.disabled = sim.mode === "title" || sim.mode === "results";
   pause.textContent = sim.mode === "paused" ? "▶" : "Ⅱ";
   pause.setAttribute(
@@ -75,7 +78,7 @@ function setPaused() {
     sim.pause();
     clearInput();
     panel.innerHTML =
-      '<div class="eyebrow">ON THE CURB</div><h1>PAUSED</h1><p>Take a breather. Your route timer is stopped.</p><button id="resume">RESUME ▶</button><button id="return" class="secondary">RETURN TO TITLE</button>';
+      '<div class="eyebrow">ON THE CURB</div><h1>PAUSED</h1><p>Take a breather. Your route timer is stopped.</p><p class="small">D-pad: steer / hold up to pedal. A: jump. B: throw.</p><button id="resume">RESUME ▶</button><button id="return" class="secondary">RETURN TO TITLE</button>';
     overlay.classList.remove("hidden");
     get("resume").onclick = setPaused;
     get("return").onclick = showTitle;
@@ -259,15 +262,15 @@ class RouteScene extends Phaser.Scene {
       this.load.image(k, base + k + ".png");
   }
   create() {
-    this.grass = this.add.tileSprite(0, WORLD_TOP, W, MAX_VIEW_H, "grass-tile").setOrigin(0);
-    this.road = this.add.tileSprite(205, WORLD_TOP, 230, MAX_VIEW_H, "road-tile").setOrigin(0);
+    this.grass = this.add.tileSprite(0, WORLD_TOP, W, WORLD_HEIGHT, "grass-tile").setOrigin(0);
+    this.road = this.add.tileSprite(205, WORLD_TOP, 230, WORLD_HEIGHT, "road-tile").setOrigin(0);
     this.walkway = [
-      this.add.tileSprite(160, WORLD_TOP, 41, MAX_VIEW_H, "walk-tile").setOrigin(0),
-      this.add.tileSprite(439, WORLD_TOP, 41, MAX_VIEW_H, "walk-tile").setOrigin(0),
+      this.add.tileSprite(160, WORLD_TOP, 41, WORLD_HEIGHT, "walk-tile").setOrigin(0),
+      this.add.tileSprite(439, WORLD_TOP, 41, WORLD_HEIGHT, "walk-tile").setOrigin(0),
     ];
     const curb = this.add.graphics();
-    curb.fillStyle(0xf2d0a0).fillRect(201, WORLD_TOP, 4, MAX_VIEW_H).fillRect(435, WORLD_TOP, 4, MAX_VIEW_H);
-    curb.fillStyle(0x1f2629).fillRect(205, WORLD_TOP, 3, MAX_VIEW_H).fillRect(432, WORLD_TOP, 3, MAX_VIEW_H);
+    curb.fillStyle(0xf2d0a0).fillRect(201, WORLD_TOP, 4, WORLD_HEIGHT).fillRect(435, WORLD_TOP, 4, WORLD_HEIGHT);
+    curb.fillStyle(0x1f2629).fillRect(205, WORLD_TOP, 3, WORLD_HEIGHT).fillRect(432, WORLD_TOP, 3, WORLD_HEIGHT);
     this.stripes = this.add.graphics();
     this.lots = this.add.graphics().setDepth(.25);
     this.paths = this.add.graphics().setDepth(0.5);
@@ -406,7 +409,8 @@ class RouteScene extends Phaser.Scene {
     this.lastMode = sim.mode;
     hud();
     const viewHeight=this.scale.gameSize.height;
-    const viewTop=H-viewHeight;
+    const viewBottom=cameraBottom;
+    const viewTop=viewBottom-viewHeight;
     if(this.cameras.main.height!==viewHeight) this.cameras.main.setSize(W,viewHeight);
     this.cameras.main.setScroll(0,viewTop);
     const t = sim.mode === "title" ? 0 : sim.time,
@@ -415,10 +419,10 @@ class RouteScene extends Phaser.Scene {
     this.grass.tilePositionY = -scroll;
     for (const a of this.walkway) a.tilePositionY = -scroll;
     this.stripes.clear().fillStyle(0xe4c370, 0.85);
-    for (let y = -Math.ceil(viewHeight/64)*64 - 40 + (scroll % 64); y < H; y += 64)
+    for (let y = Math.floor(viewTop/64)*64 - 40 + (scroll % 64); y < viewBottom; y += 64)
       this.stripes.fillRect(317, y, 6, 28);
     this.stripes.fillStyle(0x9db0a0, 0.65);
-    for (let y = -Math.ceil(viewHeight/96)*96 + scroll % 96; y < H; y += 96) {
+    for (let y = Math.floor(viewTop/96)*96 - 96 + scroll % 96; y < viewBottom; y += 96) {
       this.stripes.fillRect(209, y, 5, 18);
       this.stripes.fillRect(426, y, 5, 18);
     }
@@ -426,7 +430,7 @@ class RouteScene extends Phaser.Scene {
     this.lots.clear();
     for (const b of BUILDINGS) {
       const y=PLAYER_Y+(t-b.at)*ROAD_SPEED;
-      if(y<viewTop-125 || y>H+110) continue;
+      if(y<viewTop-125 || y>viewBottom+110) continue;
       const left=b.x<320, lotX=left?4:484, lotWidth=152;
       const commercial=!!b.art;
       if(commercial) {
@@ -454,7 +458,7 @@ class RouteScene extends Phaser.Scene {
     this.junctionMarkings.clear();
     for(const j of this.junctions) {
       const y=PLAYER_Y+(t-j.at)*ROAD_SPEED;
-      const visible=y>viewTop-65&&y<H+65;
+      const visible=y>viewTop-65&&y<viewBottom+65;
       j.road.setY(y).setVisible(visible);
       if(!visible) continue;
       this.junctionMarkings.fillStyle(0x34434a,.75).fillRect(0,y-59,W,2).fillRect(0,y+57,W,2);
@@ -474,11 +478,11 @@ class RouteScene extends Phaser.Scene {
     }
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
-      p.sprite.setY(y).setVisible(y>viewTop-95 && y<H+100);
+      p.sprite.setY(y).setVisible(y>viewTop-95 && y<viewBottom+100);
     }
     for (const s of this.scenery) {
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED;
-      s.sprite.setY(y).setVisible(y > viewTop-95 && y < H + 100);
+      s.sprite.setY(y).setVisible(y > viewTop-95 && y < viewBottom + 100);
     }
     const next = HOUSTON_ROUTE.subscribers.find(
       (s) =>
@@ -490,7 +494,7 @@ class RouteScene extends Phaser.Scene {
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED,
-        visible = y > viewTop-90 && y < H + 70;
+        visible = y > viewTop-90 && y < viewBottom + 70;
       const delivered = sim.delivered.has(s.id),
         on = available?.id === s.id;
       const boxX = s.setback ? (s.side === "left" ? 153 : 487) : (s.side === "left" ? 201 : 439);
@@ -526,7 +530,7 @@ class RouteScene extends Phaser.Scene {
       const a = this.hazards.get(h.id)!;
       const pose=h.kind==="car"?trafficPose(h,t):null;
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
-        visible = x>-65 && x<W+65 && y > viewTop-65 && y < H + 60;
+        visible = x>-65 && x<W+65 && y > viewTop-65 && y < viewBottom + 60;
       a.sprite.setVisible(visible).setPosition(x, y);
       if(pose) a.sprite.setAngle(pose.angle);
       if (isAnimal(h)) {
@@ -540,7 +544,7 @@ class RouteScene extends Phaser.Scene {
       const enteringJunction=!!h.movement && h.movement!=="straight" && junctionAhead>-.35 && junctionAhead<2.6;
       const approachingCar=!!pose && y<PLAYER_Y && y>PLAYER_Y-(h.direction==="same"?45:154)*2.6;
       const warning = enteringJunction || approachingCar || (aheadTime>-.25 && aheadTime<2.6);
-      const warningVisible = visible || (enteringJunction && y>viewTop-65 && y<H+60);
+      const warningVisible = visible || (enteringJunction && y>viewTop-65 && y<viewBottom+60);
       a.warning
         .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : h.movement==="cross" ? "CROSS!" : h.movement==="turn" ? "TURN!" : "!")
         .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
@@ -550,7 +554,7 @@ class RouteScene extends Phaser.Scene {
       const at = typeof b === "number" ? b : b.at;
       this.bundles[i]
         .setY(PLAYER_Y + (t - at) * ROAD_SPEED)
-        .setVisible(!sim.collected.has(i) && PLAYER_Y+(t-at)*ROAD_SPEED > viewTop-20 && PLAYER_Y+(t-at)*ROAD_SPEED < H+20);
+        .setVisible(!sim.collected.has(i) && PLAYER_Y+(t-at)*ROAD_SPEED > viewTop-20 && PLAYER_Y+(t-at)*ROAD_SPEED < viewBottom+20);
     }
     const altitude = sim.jumpHeight();
     this.paceFX.clear();
@@ -616,8 +620,14 @@ const gameParent=get("game");
 function adaptViewport() {
   const rect=gameParent.getBoundingClientRect();
   if(rect.width<1||rect.height<1||!game.scale) return;
-  const wanted=Math.max(H,Math.min(MAX_VIEW_H,Math.round(W*rect.height/rect.width)));
-  if(game.scale.gameSize.height!==wanted) game.scale.setGameSize(W,wanted);
+  const pad=document.querySelector<HTMLElement>(".dpad")!.getBoundingClientRect();
+  const action=document.querySelector<HTMLElement>(".action-pad")!.getBoundingClientRect();
+  const padHeight=Math.max(pad.height,action.height,rect.bottom-pad.top,rect.bottom-action.top);
+  const padExtent=Math.max(pad.right-rect.left,rect.right-action.left);
+  const layout=cameraLayout(rect.width,rect.height,padHeight,padExtent);
+  cameraBottom=layout.bottom;
+  document.querySelector<HTMLElement>(".stage")!.style.setProperty("--pad-height",`${Math.ceil(padHeight)}px`);
+  if(game.scale.gameSize.height!==layout.height) game.scale.setGameSize(W,layout.height);
 }
 const observer=new ResizeObserver(adaptViewport);
 observer.observe(gameParent);

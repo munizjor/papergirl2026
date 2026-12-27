@@ -45,42 +45,41 @@
                 A community delivery story under pressure from ICE. Deliver all
                 12 papers before the route ends.
               </p>
+              <p class="small controller-help">D-pad: steer / hold up to pedal. A: jump. B: throw. Jump just before a car reaches you.</p>
               <button id="start" type="button">
                 START ROUTE <span>▶</span></button
               ><small>← → or A/D steer · ↑/W pedal · J/↓ jump · SPACE throw · P pause</small>
             </div>
           </div>
-          <div
-            id="notice"
-            class="notice"
-            role="status"
-            aria-live="polite"
-          ></div>
-        </div>
-        <div class="controls" role="group" aria-label="Bike controls">
-          <div class="control-group">
-            <button data-control="left" aria-label="Steer left">
-              ◀ <small>LEFT</small></button
-            ><button data-control="right" aria-label="Steer right">
-              ▶ <small>RIGHT</small>
-            </button>
+          <div id="notice" class="notice" role="status" aria-live="polite"></div>
+          <div class="session-info" aria-live="off">
+            <span id="pace">PACE: 100%</span><span id="best">BEST: —</span>
           </div>
-          <div class="control-group">
-            <button data-control="forward" aria-label="Pedal forward (hold)">
-              ⇈ <small>FORWARD</small></button
-            ><button data-control="jump" aria-label="Jump">
-              ▲ <small>JUMP</small></button
-            ><button data-control="throw" aria-label="Throw newspaper">
-              ▱ <small>THROW</small>
-            </button>
+          <div class="controls" id="control-panel" role="group" aria-label="Bike controls" inert>
+            <div class="dpad" aria-label="Direction pad">
+              <button data-control="forward" aria-label="Pedal forward (hold)" class="dpad-up">
+                <span aria-hidden="true">▲</span><small>GO</small>
+              </button>
+              <button data-control="left" aria-label="Steer left" class="dpad-left">
+                <span aria-hidden="true">◀</span><small>LEFT</small>
+              </button>
+              <span class="dpad-hub" aria-hidden="true"><i></i></span>
+              <button data-control="right" aria-label="Steer right" class="dpad-right">
+                <span aria-hidden="true">▶</span><small>RIGHT</small>
+              </button>
+              <span class="dpad-tail" aria-hidden="true"></span>
+            </div>
+            <div class="action-pad" aria-label="Action buttons">
+              <button data-control="throw" aria-label="Throw newspaper" class="action-button button-b">
+                <span aria-hidden="true">B</span><small>THROW</small>
+              </button>
+              <button data-control="jump" aria-label="Jump" class="action-button button-a">
+                <span aria-hidden="true">A</span><small>JUMP</small>
+              </button>
+            </div>
           </div>
+          <p class="sr-only" id="hint">Hold the upper direction button to pedal. A jumps. B throws.</p>
         </div>
-        <div class="footer">
-          <span>HOUSTON • MORNING RUN</span><span id="pace">PACE: 100%</span><span id="best">BEST: —</span>
-        </div>
-        <p class="hint" id="hint">
-          Hold FORWARD to pedal faster; release to coast. Jump just before a car reaches you.
-        </p>
       </main>
     </div>
     <script type="module" src="/src/main.ts"></script>
