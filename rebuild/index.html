@@ -25,7 +25,7 @@
         <div id="hud" class="hud" aria-live="off">
           <div><span>DELIVERED</span><b id="delivered">00 / 12</b></div>
           <div><span>PAPERS</span><b id="papers">16</b></div>
-          <div><span>TIME LEFT</span><b id="time">1:30</b></div>
+          <div><span>ROUTE LEFT</span><b id="time">1:30</b></div>
           <div><span>BIKE</span><b id="lives">♥ ♥ ♥</b></div>
           <button id="pause" type="button" aria-label="Pause game" disabled>
             Ⅱ
@@ -47,7 +47,7 @@
               </p>
               <button id="start" type="button">
                 START ROUTE <span>▶</span></button
-              ><small>← → or A/D · SPACE throw · ↑ jump · P pause</small>
+              ><small>← → or A/D steer · ↑/W pedal · J/↓ jump · SPACE throw · P pause</small>
             </div>
           </div>
           <div
@@ -66,7 +66,9 @@
             </button>
           </div>
           <div class="control-group">
-            <button data-control="jump" aria-label="Jump">
+            <button data-control="forward" aria-label="Pedal forward (hold)">
+              ⇈ <small>FORWARD</small></button
+            ><button data-control="jump" aria-label="Jump">
               ▲ <small>JUMP</small></button
             ><button data-control="throw" aria-label="Throw newspaper">
               ▱ <small>THROW</small>
@@ -74,11 +76,10 @@
           </div>
         </div>
         <div class="footer">
-          <span>HOUSTON • MORNING RUN</span><span id="best">BEST: —</span>
+          <span>HOUSTON • MORNING RUN</span><span id="pace">PACE: 100%</span><span id="best">BEST: —</span>
         </div>
         <p class="hint" id="hint">
-          Move into the highlighted delivery lane. Throw when the mailbox lights
-          up.
+          Hold FORWARD to pedal faster; release to coast. Jump just before a car reaches you.
         </p>
       </main>
     </div>

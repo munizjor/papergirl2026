@@ -584,3 +584,23 @@ body.immersive main, .shell:fullscreen main { flex: 1; min-height: 0; }
 /* Phaser applies its own FIT centering margins. Avoid double centering. */
 #game { display: block; }
 .notice { bottom: 8px; }
+
+/* Five simultaneous controls; keep the action cluster wider than steering. */
+.control-group:first-child { flex: 2; }
+.control-group:last-child { flex: 3; }
+[data-control="forward"] { border-color:#89c6bc; color:#a7e1cc; }
+[data-control="forward"].active { background:#96dec2; color:#162633; }
+#pace { font-variant-numeric:tabular-nums; white-space:nowrap; color:#98b3b1; }
+#pace.boosted { color:#a4f2cf; font-weight:bold; }
+@media(max-width:720px) and (orientation:portrait) {
+  .controls { gap:5px; }
+  .control-group { gap:4px; }
+  .control-group button { flex-direction:column; min-width:44px; min-height:58px; padding:4px 1px; gap:1px; font-size:20px; }
+  .control-group small { font-size:clamp(8px,2.4vw,10px); }
+  .footer { gap:3px; font-size:clamp(7px,2.3vw,9px); }
+}
+@media(orientation:landscape) and (max-height:500px) {
+  .control-group button { min-height:44px; }
+  .control-group { min-height:0; }
+  .control-group:last-child { gap:4px; }
+}

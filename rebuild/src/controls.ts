@@ -1,5 +1,5 @@
-export type ControlRole = "left" | "right" | "throw" | "jump";
-export type ControlSample = { left: boolean; right: boolean; throw: boolean; jump: boolean };
+export type ControlRole = "left" | "right" | "throw" | "jump" | "forward";
+export type ControlSample = { left: boolean; right: boolean; throw: boolean; jump: boolean; forward: boolean };
 
 type Contact = { role: ControlRole; sequence: number };
 
@@ -18,8 +18,8 @@ export class ControlState {
     this.changed();
   }
   release(id: string) { if (this.contacts.delete(id)) this.changed(); }
-  pressKey(role: ControlRole) { this.press(`key:${role}`, role); }
-  releaseKey(role: ControlRole) { this.release(`key:${role}`); }
+  pressKey(role: ControlRole, key: string = role) { this.press(`key:${key}`, role); }
+  releaseKey(role: ControlRole, key: string = role) { this.release(`key:${key}`); }
   has(id: string) { return this.contacts.has(id); }
   role(id: string) { return this.contacts.get(id)?.role; }
   reconcileTouches(identifiers: Iterable<number>) { const present = new Set(Array.from(identifiers, id => `touch:${id}`)); for (const id of this.contacts.keys()) if (id.startsWith("touch:") && !present.has(id)) this.release(id); }
@@ -32,7 +32,7 @@ export class ControlState {
     return Array.from(this.contacts.values()).some(c => c.role === role);
   }
   sample(): ControlSample {
-    const input = { left: this.active("left"), right: this.active("right"), throw: this.edges.throw, jump: this.edges.jump };
+    const input = { left: this.active("left"), right: this.active("right"), throw: this.edges.throw, jump: this.edges.jump, forward: this.active("forward") };
     this.edges.throw = this.edges.jump = false;
     return input;
   }
@@ -41,7 +41,7 @@ export class ControlState {
 
 function roleOf(node: Element | null): ControlRole | undefined {
   const value = node?.closest<HTMLElement>("[data-control]")?.dataset.control;
-  if (value === "left" || value === "right" || value === "throw" || value === "jump") return value;
+  if (value === "left" || value === "right" || value === "throw" || value === "jump" || value === "forward") return value;
 }
 
 /** iOS uses TouchEvent identifiers, mouse/pen use pointer ids. Global release/cancel covers capture failures. */
@@ -83,7 +83,7 @@ export function bindControlButtons(doc: Document, state: ControlState, enabled: 
     if (e.pointerType === "mouse" && e.buttons === 0) state.release(id);
     if (!state.has(id)) return;
     const role = roleOf(doc.elementFromPoint(e.clientX, e.clientY));
-    if (!role || ((role === "throw" || role === "jump") && role !== state.role(id))) state.release(id);
+    if (!role || ((role === "throw" || role === "jump" || role === "forward") && role !== state.role(id))) state.release(id);
     else if (role === "left" || role === "right") state.press(id, role);
   }) as EventListener, global);
   const releaseTouch = ((e: TouchEvent) => { let matched = false; for (const t of Array.from(e.changedTouches)) { const id = `touch:${t.identifier}`; if (state.has(id)) { matched = true; state.release(id); } } state.reconcileTouches(Array.from(e.touches, t => t.identifier)); if (matched && e.cancelable) e.preventDefault(); }) as EventListener;
@@ -95,7 +95,7 @@ export function bindControlButtons(doc: Document, state: ControlState, enabled: 
       if (!state.has(id)) continue;
       if (e.cancelable) e.preventDefault();
       const role = roleOf(doc.elementFromPoint(t.clientX, t.clientY));
-      if (!role || ((role === "throw" || role === "jump") && role !== state.role(id))) state.release(id);
+      if (!role || ((role === "throw" || role === "jump" || role === "forward") && role !== state.role(id))) state.release(id);
       else if (role === "left" || role === "right") state.press(id, role);
     }
     // Reconcile stale contacts against the browser’s actual remaining fingers.

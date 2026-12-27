@@ -7,6 +7,7 @@ export const PLAYER_Y = 315,
   MAX_X = 612;
 export const WALK_LEFT = 188, WALK_RIGHT = 452;
 export const DELIVERY_RANGE = 25;
+export const BOOST_FACTOR=1.35, JUMP_DURATION=1.10, JUMP_APEX=58, CAR_CLEARANCE=31;
 export function deliveryX(t: Subscriber) {
   return t.setback ? (t.side === "left" ? WALK_LEFT : WALK_RIGHT) : (t.side === "left" ? 245 : 395);
 }
@@ -18,6 +19,7 @@ export interface Input {
   right: boolean;
   throw: boolean;
   jump: boolean;
+  forward?: boolean;
 }
 export type Signal = {
   kind: "delivery" | "miss" | "crash" | "bundle" | "throw" | "jump";
@@ -28,6 +30,8 @@ export type Signal = {
 export class Simulation {
   mode: Mode = "title";
   time = 0;
+  elapsedReal=0;
+  speedFactor=1;
   x = 320;
   papers = 16;
   lives = 3;
@@ -35,6 +39,7 @@ export class Simulation {
   delivered = new Set<string>();
   missed = new Set<string>();
   hit = new Set<string>();
+  clearedCars = new Set<string>();
   collected = new Set<number>();
   jump = 0;
   invuln = 0;
@@ -45,6 +50,8 @@ export class Simulation {
   start() {
     this.mode = "playing";
     this.time = 0;
+    this.elapsedReal=0;
+    this.speedFactor=1;
     this.x = 320;
     this.papers = 16;
     this.lives = 3;
@@ -52,6 +59,7 @@ export class Simulation {
     this.delivered.clear();
     this.missed.clear();
     this.hit.clear();
+    this.clearedCars.clear();
     this.animalX.clear();
     this.collected.clear();
     this.jump = 0;
@@ -106,9 +114,24 @@ export class Simulation {
   chasing(h: Hazard) {
     return isAnimal(h) && this.time >= h.at - 0.7 && this.time <= h.at + 0.9;
   }
-  tick(dt: number, input: Input) {
-    if (this.mode !== "playing") return;
-    this.time = Math.min(HOUSTON_ROUTE.duration, this.time + dt);
+  jumpHeight(){ return this.jump>0 ? Math.sin(Math.PI*(1-this.jump/JUMP_DURATION))*JUMP_APEX : 0; }
+  /** Fixed-size substeps retain encounters at boosted speed even if a render supplies a larger delta. */
+  tick(dt:number,input:Input){
+    if(this.mode!=="playing"||!Number.isFinite(dt)||dt<=0)return;
+    let remaining=dt,first=true;
+    while(remaining>1e-9&&this.mode==="playing"){
+      const step=Math.min(STEP,remaining);
+      this.stepTick(step,first?input:{...input,throw:false,jump:false});
+      remaining-=step;first=false;
+    }
+  }
+  private stepTick(dt: number, input: Input) {
+    const target=input.forward?BOOST_FACTOR:1;
+    const rate=input.forward?1.05:1.55;
+    const previous=this.speedFactor;
+    this.speedFactor=target>previous?Math.min(target,previous+rate*dt):Math.max(target,previous-rate*dt);
+    this.elapsedReal+=dt;
+    this.time = Math.min(HOUSTON_ROUTE.duration, this.time + dt*(previous+this.speedFactor)*.5);
     this.invuln = Math.max(0, this.invuln - dt);
     this.reload = Math.max(0, this.reload - dt);
     this.jump = Math.max(0, this.jump - dt);
@@ -121,7 +144,7 @@ export class Simulation {
       ),
     );
     if (input.jump && this.jump === 0) {
-      this.jump = 0.76;
+      this.jump = JUMP_DURATION;
       this.signals.push({ kind: "jump", text: "JUMP!" });
     }
     if (input.throw && this.reload === 0) {
@@ -175,17 +198,21 @@ export class Simulation {
         const step = (h.kind === "dog" ? 73 : 92) * dt;
         this.animalX.set(h.id, x + Math.max(-step, Math.min(step, goal - x)));
       }
-      if (this.hit.has(h.id)) continue;
-      const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
-      if (
-        (h.kind === "car" ? carOverlapsRider(trafficPose(h,this.time),this.x) :
+      if (this.hit.has(h.id)||this.clearedCars.has(h.id)) continue;
+      const overlaps=h.kind === "car" ? carOverlapsRider(trafficPose(h,this.time),this.x) :
          (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < 15) &&
-         Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19)) &&
-        (tall ||
-          this.jump === 0 ||
-          Math.sin(Math.PI * (1 - this.jump / 0.76)) * 42 < 15) &&
-        this.invuln === 0
-      ) {
+         Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19);
+      if(!overlaps)continue;
+      const altitude=this.jumpHeight();
+      if(h.kind==="car"&&altitude>=CAR_CLEARANCE){
+        // Arcade vault: once the bicycle visibly clears the roof, resolve this car's
+        // single encounter. A slowly moving car cannot then hit the landing rider again.
+        this.clearedCars.add(h.id);
+        this.signals.push({kind:"jump",text:"JUMP CLEAR!"});
+        continue;
+      }
+      const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
+      if ((tall || altitude < 15) && this.invuln === 0) {
         this.hit.add(h.id);
         this.lives--;
         this.invuln = 1.6;

@@ -3,7 +3,7 @@ import "./styles.css";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, subscriberX } from "./route.ts";
 import { trafficPose } from "./traffic.ts";
-import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
+import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
 const W = 640,
   H = 420,
   MAX_VIEW_H = 1100,
@@ -41,6 +41,9 @@ function hud() {
     Array.from({ length: 3 }, (_, i) => (i < sim.lives ? "♥" : "♡")).join(" "),
   );
   text("best", `BEST: ${String(best).padStart(4, "0")}`);
+  const speed=sim.mode === "title" ? 1 : sim.speedFactor;
+  text("pace", `PACE: ${Math.round(speed*100)}%`);
+  get("pace").classList.toggle("boosted",speed>1.03);
   pause.disabled = sim.mode === "title" || sim.mode === "results";
   pause.textContent = sim.mode === "paused" ? "▶" : "Ⅱ";
   pause.setAttribute(
@@ -55,7 +58,7 @@ function start() {
   overlay.classList.add("hidden");
   notice.textContent = "";
   hint.textContent =
-    "First stop: follow the gold subscriber marker. Steer into the marked lane, then throw when it flashes.";
+    "First stop: follow the gold subscriber marker. Hold FORWARD to pedal faster; release to coast.";
   hud();
 }
 function showTitle() {
@@ -106,7 +109,12 @@ const map: Record<string, ControlRole> = {
   ArrowRight: "right",
   d: "right",
   D: "right",
-  ArrowUp: "jump",
+  ArrowUp: "forward",
+  w: "forward",
+  W: "forward",
+  ArrowDown: "jump",
+  j: "jump",
+  J: "jump",
   " ": "throw",
 };
 window.addEventListener("keydown", (e) => {
@@ -130,11 +138,10 @@ window.addEventListener("keydown", (e) => {
   )
     return;
   e.preventDefault();
-  if (!e.repeat) controls.pressKey(role);
+  if (!e.repeat) controls.pressKey(role,e.code || e.key.toLowerCase());
 });
 window.addEventListener("keyup", (e) => {
-  const role = map[e.key];
-  if (role) controls.releaseKey(role);
+  controls.release(`key:${e.code || e.key.toLowerCase()}`);
 });
 window.addEventListener("blur", () => {
   if (sim.mode === "playing") setPaused();
@@ -175,6 +182,7 @@ pause.onclick = setPaused;
 class RouteScene extends Phaser.Scene {
   private player!: Phaser.GameObjects.Sprite;
   private shadow!: Phaser.GameObjects.Ellipse;
+  private paceFX!: Phaser.GameObjects.Graphics;
   private road!: Phaser.GameObjects.TileSprite;
   private grass!: Phaser.GameObjects.TileSprite;
   private walkway: Phaser.GameObjects.TileSprite[] = [];
@@ -342,6 +350,7 @@ class RouteScene extends Phaser.Scene {
       this.bundles.push(
         this.add.image(320, 0, "paper").setScale(1.5).setDepth(3),
       );
+    this.paceFX = this.add.graphics().setDepth(7);
     this.shadow = this.add
       .ellipse(320, PLAYER_Y, 30, 12, 0x132d2d, 0.5)
       .setDepth(7);
@@ -534,7 +543,7 @@ class RouteScene extends Phaser.Scene {
       const warningVisible = visible || (enteringJunction && y>viewTop-65 && y<H+60);
       a.warning
         .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : h.movement==="cross" ? "CROSS!" : h.movement==="turn" ? "TURN!" : "!")
-        .setVisible(warningVisible && !sim.hit.has(h.id) && (warning || sim.chasing(h)))
+        .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
         .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
     }
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
@@ -543,14 +552,21 @@ class RouteScene extends Phaser.Scene {
         .setY(PLAYER_Y + (t - at) * ROAD_SPEED)
         .setVisible(!sim.collected.has(i) && PLAYER_Y+(t-at)*ROAD_SPEED > viewTop-20 && PLAYER_Y+(t-at)*ROAD_SPEED < H+20);
     }
-    const altitude =
-      sim.jump > 0 ? Math.sin(Math.PI * (1 - sim.jump / 0.76)) * 42 : 0;
+    const altitude = sim.jumpHeight();
+    this.paceFX.clear();
+    if (sim.mode==="playing" && sim.speedFactor>1.04 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const strength=Math.min(1,(sim.speedFactor-1)/(BOOST_FACTOR-1));
+      this.paceFX.lineStyle(2,0xf4d48a,.35+strength*.35);
+      for(const offset of [-19,19]){
+        this.paceFX.lineBetween(sim.x+offset,PLAYER_Y+7,sim.x+offset,PLAYER_Y+16+strength*16);
+      }
+    }
     this.player
       .setX(sim.x)
       .setY(PLAYER_Y - altitude)
       .setTexture("rider" + (Math.floor(t * 10) % 4))
       .setAlpha(sim.invuln > 0 && Math.floor(t * 12) % 2 === 0 ? 0.45 : 1);
-    this.shadow.setX(sim.x).setScale(1 - altitude / 100);
+    this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
       this.toss = Math.max(0, this.toss - dtMs / 1000);
       const k = 1 - this.toss / 0.45;
@@ -577,8 +593,8 @@ class RouteScene extends Phaser.Scene {
       }
       hint.textContent =
         sim.time < 18
-          ? "Gold marker = subscriber. Ride into the highlighted road or sidewalk lane, then throw. Avoid traffic."
-          : "Dodge buildings, yard obstacles and cars at intersections. Jump bins, outride pets. Setback homes need the sidewalk.";
+          ? "Hold FORWARD to pedal faster. Ride to the gold subscriber marker, release to coast, then throw."
+          : "Jump before reaching a car or bin; steer around buildings. Hold FORWARD to speed up, release near deliveries.";
     }
   }
 }
