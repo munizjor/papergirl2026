@@ -118,3 +118,41 @@ for(let i=0;i<59;i++){
     EDGE_PROPS.push({id:`prop-${i}-${side}`,at,x,kind,solid:kind!=="flowerbed"});
   }
 }
+
+// One unusual encounter per edition, in a subscriber-free stretch of the road.
+export const EDITION_HAZARDS = ["gullwing","train","semi","ufo","birds","plane","helicopter","bus","tractor","ambulance","motorcycle","parade-float","street-sweeper","balloon","delivery-van"] as const;
+export type EditionHazardKind = typeof EDITION_HAZARDS[number];
+export type EditionHazard = {kind:EditionHazardKind;name:string;at:number;warningAt:number;halfWidth:number;halfDepth:number;clearance:number};
+const SPECIAL:Record<EditionHazardKind,[string,number,number,number]> = {
+ gullwing:["SILVER GULLWING",22,27,31], train:["TRAIN CROSSING",60,15,Infinity], semi:["SEMI TRUCK",24,42,Infinity],
+ ufo:["LOW-FLYING UFO",33,20,Infinity], birds:["LOW SWOOPING BIRDS",27,13,Infinity], plane:["LOW-FLYING PLANE",39,14,Infinity],
+ helicopter:["LOW HELICOPTER",36,24,Infinity], bus:["CITY BUS",26,34,Infinity], tractor:["TRACTOR",25,28,Infinity],
+ ambulance:["AMBULANCE",23,29,31], motorcycle:["MOTORCYCLE",13,23,22], "parade-float":["PARADE FLOAT",30,33,Infinity],
+ "street-sweeper":["STREET SWEEPER",26,25,Infinity], balloon:["LOW BALLOON",28,24,Infinity], "delivery-van":["DELIVERY VAN",23,29,31]
+};
+export function createEditionHazard(kind:EditionHazardKind):EditionHazard{
+ const [name,halfWidth,halfDepth,clearance]=SPECIAL[kind];
+ return {kind,name,at:15,warningAt:12.9,halfWidth,halfDepth,clearance};
+}
+export function editionHazardPose(h:EditionHazard,time:number){
+ const k=time-h.at, visible=Math.abs(k)<3.1, warning=time>=h.warningAt&&k<.5;
+ let x=320,y=315+k*100,angle=Math.PI,altitude=0;
+ switch(h.kind){
+  case "gullwing": y=315+k*165;break;
+  case "train": x=290+k*100;y=315+k*90;angle=Math.PI/2;break;
+  case "semi": y=315+k*130;break;
+  case "ufo": x=320+Math.sin(k*1.6)*24;y=315+k*106;altitude=12;angle=0;break;
+  case "birds": x=320+Math.sin(k*3)*28;y=315+k*170;altitude=10;break;
+  case "plane": x=320+k*35;y=315+k*190;altitude=18;angle=2.92;break;
+  case "helicopter": x=320+Math.sin(k*2)*24;y=315+k*95;altitude=14;angle=0;break;
+  case "bus": y=315+k*110;break;
+  case "tractor": y=315+k*75;angle=0;break;
+  case "ambulance": y=315+k*180;break;
+  case "motorcycle": x=320+Math.sin(k*4)*25;y=315+k*200;break;
+  case "parade-float": y=315+k*80;angle=0;break;
+  case "street-sweeper": x=320+Math.sin(k*1.4)*24;y=315+k*95;angle=0;break;
+  case "balloon": x=320+Math.sin(k*2)*24;y=315+k*80;altitude=10;angle=0;break;
+  case "delivery-van": y=315+k*125;break;
+ }
+ return {x,y,angle,width:2*(h.kind==="train"?h.halfDepth:h.halfWidth),height:2*(h.kind==="train"?h.halfWidth:h.halfDepth),visible,warning,altitude};
+}

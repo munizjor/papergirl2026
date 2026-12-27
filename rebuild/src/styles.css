@@ -350,3 +350,9 @@ header { flex:0 0 auto; min-width:0; }
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after {scroll-behavior:auto!important;animation:none!important;transition:none!important;}
 }
+
+/* Compact cumulative run score and timed newspaper-edition break. */
+#score {font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--yellow);}
+.edition-break .rating-stamp {font-weight:900;letter-spacing:1.5px;color:var(--sea);margin-top:10px;}
+.edition-break .edition-progress {height:6px;margin-top:12px;background:#0d1821;overflow:hidden;}
+.edition-break .edition-progress i {display:block;height:100%;background:var(--yellow);width:100%;transform-origin:left center;}

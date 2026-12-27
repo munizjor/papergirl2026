@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose } from "./route.ts";
 import { trafficPose, carOverlapsRider } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function advance(s: Simulation, until: number) {
@@ -50,7 +50,7 @@ test("delivery awards once and a missed delivery never removes a life", () => {
 test("all 12 can be delivered via steering inputs and visible openings", () => {
   const s = new Simulation();
   s.start();
-  while (s.mode === "playing") {
+  while (s.mode === "playing" && s.edition === 1) {
     let goal = 320;
     const n = HOUSTON_ROUTE.subscribers.find(
       (t) =>
@@ -63,6 +63,7 @@ test("all 12 can be delivered via steering inputs and visible openings", () => {
       (h) => Math.abs(h.at - s.time) < 1.4,
     );
     if (n) goal = deliveryX(n);
+    else if (Math.abs(s.time-s.editionHazard.at)<2) goal=245;
     else if (hazard) goal = s.hazardBaseX(hazard) < 320 ? 395 : 245;
     const ready = s.available();
     const fire =
@@ -74,13 +75,14 @@ test("all 12 can be delivered via steering inputs and visible openings", () => {
       jump: false,
     });
   }
-  assert.equal(s.reason, "ROUTE COMPLETE");
-  assert.equal(s.delivered.size, 12);
-  assert.equal(s.rating(), "GOLD");
+  assert.equal(s.edition,2);
+  s.tick(2.5,idle);
+  assert.equal(s.lastEditionDelivered, 12);
+  assert.equal(s.lastEditionRating, "GOLD");
   assert.equal(s.lives, 3);
   assert.equal(s.score, 1200);
-  assert.equal(s.collected.size, 2);
-  assert.equal(s.papers, 10);
+  assert.equal(s.collected.size, 0);
+  assert.equal(s.papers, 16);
 });
 test("timed airborne vault clears straight, crossing and turning cars; grounded and too-late still hit", () => {
   const cars=[HOUSTON_ROUTE.hazards.find(h=>h.kind==="car"&&!h.movement)!, HOUSTON_ROUTE.hazards.find(h=>h.movement==="cross")!, HOUSTON_ROUTE.hazards.find(h=>h.movement==="turn")!];
@@ -214,13 +216,48 @@ test("boosted jump remains correctly timed, buildings cannot be vaulted",()=>{
 });
 test("real steering can complete all deliveries while alternating boost and coasting",()=>{
  for(const boost of [(t:number)=>t%6<2, (t:number)=>t%10<4, (t:number)=>t<3||t>85]){
-  const s=new Simulation();s.start();while(s.mode==="playing"){
+  const s=new Simulation();s.start();while(s.mode==="playing"&&s.edition===1){
    let goal=320;
    const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
    const h=HOUSTON_ROUTE.hazards.find(h=>Math.abs(h.at-s.time)<1.4);
-   if(n)goal=deliveryX(n);else if(h)goal=s.hazardBaseX(h)<320?395:245;
+   if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
    const ready=s.available();s.tick(STEP,{left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),jump:false,forward:boost(s.time)});
   }
-  assert.equal(s.rating(),"GOLD");assert.equal(s.delivered.size,12);assert.ok(s.lives>0);assert.ok(s.elapsedReal<90&&s.elapsedReal>60);
+  assert.equal(s.lastEditionRating,"GOLD");assert.equal(s.lastEditionDelivered,12);assert.ok(s.lives>0);assert.ok(s.elapsedReal<90&&s.elapsedReal>60);
  }
+});
+
+test("editions carry scores and lives, refill route and shuffle every complete 15-kind cycle",()=>{
+ const s=new Simulation(()=>.42);s.start();const seen=[];
+ for(let i=1;i<=31;i++){
+  assert.equal(s.edition,i);seen.push(s.editionHazard.kind);s.time=89.99;s.lives=2;s.papers=0;s.score+=100;s.delivered.add("house-1");s.totalDelivered++;s.tick(STEP,idle);assert.equal(s.mode,"edition");s.tick(2.5,idle);
+  assert.equal(s.mode,"playing");assert.equal(s.lives,2);assert.equal(s.papers,16);assert.equal(s.delivered.size,0);assert.equal(s.score,100*i);assert.equal(s.totalDelivered,i);
+ }
+ assert.deepEqual(seen.slice(0,15),[...EDITION_HAZARDS]);assert.equal(new Set(seen.slice(15,30)).size,15);assert.notEqual(seen[14],seen[15]);assert.notEqual(seen[29],seen[30]);
+ s.start();assert.equal(s.edition,1);assert.equal(s.totalDelivered,0);assert.equal(s.score,0);assert.equal(s.lives,3);
+});
+test("each edition hazard has advance warning, moves, can collide and can be dodged",()=>{
+ const s=new Simulation(()=>.42);s.start();
+ for(let i=0;i<15;i++){
+  const h=s.editionHazard,p=editionHazardPose(h,h.at);assert.ok(editionHazardPose(h,h.warningAt).warning);assert.notDeepEqual(editionHazardPose(h,h.at-.4),p);assert.ok(p.visible);
+  s.time=h.at-STEP;s.x=p.x;s.lives=3;s.invuln=0;s.tick(STEP,idle);assert.ok(s.hit.has("edition-hazard"),h.kind);assert.equal(s.lives,2,h.kind);
+  s.time=h.at-STEP;s.x=p.x<320?395:245;s.hit.delete("edition-hazard");s.invuln=0;s.tick(STEP,idle);assert.equal(s.lives,2, "dodge "+h.kind);
+  s.time=89.99;s.x=320;s.tick(STEP,idle);s.tick(2.5,idle);
+ }
+});
+test("zero lives ends run rather than starting next edition",()=>{
+ const s=new Simulation();s.start();s.lives=1;s.time=s.editionHazard.at-STEP;s.x=editionHazardPose(s.editionHazard,s.editionHazard.at).x;s.tick(STEP,idle);assert.equal(s.mode,"results");assert.equal(s.lives,0);assert.equal(s.edition,1);
+});
+
+test("31 successive editions remain fully playable with no teleport, including every unique hazard",()=>{
+ const s=new Simulation(()=>.42);s.start();let ticks=0;
+ while(s.edition<=31&&s.mode!=="results"&&ticks++<190000){
+  if(s.mode==="edition"){assert.equal(s.lastEditionRating,"GOLD");s.tick(2.5,{...idle,forward:true,right:true,throw:true,jump:true});assert.equal(s.x,320);assert.equal(s.papers,16);continue;}
+  let goal=320;
+  const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
+  const h=HOUSTON_ROUTE.hazards.find(h=>Math.abs(h.at-s.time)<1.4);
+  if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?395:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
+  const ready=s.available();s.tick(STEP,{...idle,left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),forward:s.time%10<4});
+ }
+ assert.equal(s.edition,32);assert.equal(s.lives,3);assert.equal(s.totalDelivered,31*12);assert.equal(s.score,31*1200);
 });

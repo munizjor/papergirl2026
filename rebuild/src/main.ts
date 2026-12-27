@@ -1,10 +1,10 @@
 import Phaser from "phaser";
 import "./styles.css";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, subscriberX } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
 import { trafficPose } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
-import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
+import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
 const W = WORLD_WIDTH,
   H = BASE_BOTTOM,
   WORLD_HEIGHT = WORLD_BOTTOM - WORLD_TOP,
@@ -31,6 +31,9 @@ function text(id: string, value: string) {
   if (el.textContent !== value) el.textContent = value;
 }
 function hud() {
+  const edition=sim.mode === "title" ? 1 : sim.edition;
+  text("edition", "HOUSTON EDITION / "+String(edition).padStart(2,"0"));
+  text("score", "PTS: "+String(sim.mode === "title" ? 0 : sim.score).padStart(4,"0"));
   text("delivered", `${String(sim.delivered.size).padStart(2, "0")} / 12`);
   text("papers", String(sim.papers));
   const secs = Math.max(0, Math.ceil(HOUSTON_ROUTE.duration - sim.time));
@@ -47,7 +50,7 @@ function hud() {
   text("pace", `PACE: ${Math.round(speed*100)}%`);
   get("pace").classList.toggle("boosted",speed>1.03);
   controlPanel.inert = sim.mode !== "playing";
-  pause.disabled = sim.mode === "title" || sim.mode === "results";
+  pause.disabled = sim.mode === "title" || sim.mode === "results" || sim.mode === "edition";
   pause.textContent = sim.mode === "paused" ? "▶" : "Ⅱ";
   pause.setAttribute(
     "aria-label",
@@ -66,6 +69,7 @@ function start() {
 }
 function showTitle() {
   clearInput();
+  saveBest();
   sim.mode = "title";
   panel.innerHTML = initialPanel;
   overlay.classList.remove("hidden");
@@ -90,15 +94,23 @@ function setPaused() {
   }
   hud();
 }
-function results() {
-  clearInput();
+function saveBest() {
   if (sim.score > best) {
     best = sim.score;
-    try {
-      localStorage.setItem("papergirl_houston_best_v1", String(best));
-    } catch {}
+    try {localStorage.setItem("papergirl_houston_best_v1", String(best));} catch {}
   }
-  panel.innerHTML = `<div class="eyebrow">HOUSTON • EDITION 01</div><h1>${sim.reason}<br>${sim.rating()}</h1><p><strong>${sim.delivered.size} / 12 deliveries • ${sim.score} points</strong></p><p class="small">${sim.reason === "ROUTE COMPLETE" ? "8 deliveries earns bronze, 10 silver, all 12 gold." : "Keep your distance from hazards or jump to avoid them."} Best: ${best}.</p><button id="retry">RIDE AGAIN ▶</button><button id="return" class="secondary">RETURN TO TITLE</button>`;
+}
+function editionBreak() {
+  clearInput();
+  saveBest();
+  panel.innerHTML = `<section class="edition-break"><div class="eyebrow">HOUSTON • NEXT EDITION</div><h1>EDITION ${sim.edition}</h1><p>Edition ${sim.edition-1}: ${sim.lastEditionDelivered}/12 papers delivered.</p><p class="rating-stamp">${sim.lastEditionRating}</p><p><strong>${sim.totalDelivered} total deliveries · ${sim.score} points</strong></p><p class="small">Bike lives carried over. Fresh papers loaded. Get ready!</p><div class="edition-progress" role="progressbar" aria-label="Next edition starts automatically"><i id="edition-progress"></i></div></section>`;
+  overlay.classList.remove("hidden");
+  notice.textContent = "";
+}
+function results() {
+  clearInput();
+  saveBest();
+  panel.innerHTML = `<div class="eyebrow">HOUSTON • EDITION ${sim.edition}</div><h1>ROUTE ENDED</h1><p><strong>${sim.totalDelivered} total deliveries · ${sim.score} points</strong></p><p>${sim.completedEditions} ${sim.completedEditions===1?"edition":"editions"} completed.</p><p class="small">Keep your distance from hazards or jump to avoid them. Best: ${best}.</p><button id="retry">RIDE AGAIN ▶</button><button id="return" class="secondary">RETURN TO TITLE</button>`;
   overlay.classList.remove("hidden");
   get("retry").onclick = start;
   get("return").onclick = showTitle;
@@ -210,6 +222,9 @@ class RouteScene extends Phaser.Scene {
     string,
     { sprite: Phaser.GameObjects.Image; warning: Phaser.GameObjects.Text }
   >();
+  private special!: Phaser.GameObjects.Image;
+  private specialShadow!: Phaser.GameObjects.Ellipse;
+  private specialWarning!: Phaser.GameObjects.Text;
   private bundles: Phaser.GameObjects.Image[] = [];
   private paper!: Phaser.GameObjects.Image;
   private toss = 0;
@@ -260,6 +275,7 @@ class RouteScene extends Phaser.Scene {
       "rider3",
     ])
       this.load.image(k, base + k + ".png");
+    for (const kind of EDITION_HAZARDS) this.load.image("edition-"+kind, base+"edition-"+kind+".png");
   }
   create() {
     this.grass = this.add.tileSprite(0, WORLD_TOP, W, WORLD_HEIGHT, "grass-tile").setOrigin(0);
@@ -349,6 +365,9 @@ class RouteScene extends Phaser.Scene {
           .setDepth(6),
       });
     }
+    this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
+    this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
+    this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"15px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(7).setVisible(false);
     for (const _ of HOUSTON_ROUTE.bundles)
       this.bundles.push(
         this.add.image(320, 0, "paper").setScale(1.5).setDepth(3),
@@ -379,12 +398,14 @@ class RouteScene extends Phaser.Scene {
       this.accumulator = 0;
       this.paper.setVisible(false);
     }
-    if (sim.mode === "playing") {
+    if ((sim.mode === "playing" || sim.mode === "edition") && !document.hidden) {
       this.accumulator += Math.min(0.12, dtMs / 1000);
       while (this.accumulator >= STEP) {
         const inp: Input = controls.sample();
+        const previous: Mode=sim.mode;
         sim.tick(STEP, inp);
         this.accumulator -= STEP;
+        if (previous !== sim.mode) { this.accumulator=0; break; }
       }
       for (const e of sim.signals.splice(0)) {
         if (e.kind === "throw") {
@@ -394,7 +415,7 @@ class RouteScene extends Phaser.Scene {
           const target = HOUSTON_ROUTE.subscribers.find(s => s.id === e.target);
           this.tossAt = target?.at;
           this.tossDest = target?.setback ? (target.side === "left" ? 153 : 487) : (this.tossSide === "left" ? 201 : 439);
-        } else {
+        } else if (e.kind !== "edition") {
           notice.textContent = e.text;
           this.noticeUntil = sim.time + 1.5;
           if (
@@ -405,6 +426,20 @@ class RouteScene extends Phaser.Scene {
         }
       }
     } else this.accumulator = 0;
+    if (sim.mode === "edition") {
+      if (this.lastMode !== "edition") {
+        editionBreak();
+        this.noticeUntil = 0;
+        this.toss = 0;
+        this.paper.setVisible(false);
+      }
+      get("edition-progress").style.transform = `scaleX(${Math.max(0,sim.editionCountdown/2.5)})`;
+    } else if (sim.mode === "playing" && this.lastMode === "edition") {
+      clearInput();
+      overlay.classList.add("hidden");
+      notice.textContent = "";
+      this.noticeUntil=0;
+    }
     if (sim.mode === "results" && this.lastMode !== "results") results();
     this.lastMode = sim.mode;
     hud();
@@ -550,6 +585,16 @@ class RouteScene extends Phaser.Scene {
         .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
         .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
     }
+    const surprise=sim.editionHazard, special=sim.editionPose();
+    const specialVisible=sim.mode!=="title" && special.visible && special.x > -150 && special.x < W+150 && special.y > viewTop-125 && special.y < viewBottom+125;
+    this.special.setVisible(specialVisible).setTexture("edition-"+surprise.kind)
+      .setDisplaySize(special.width,special.height).setRotation(special.angle)
+      .setPosition(special.x,special.y-special.altitude);
+    this.specialShadow.setVisible(specialVisible).setPosition(special.x,special.y)
+      .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
+    this.specialWarning.setVisible(specialVisible && special.warning)
+      .setText(surprise.name.toUpperCase()+"!")
+      .setPosition(Math.max(100,Math.min(W-100,special.x)),Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;
       this.bundles[i]
@@ -591,7 +636,7 @@ class RouteScene extends Phaser.Scene {
         const junction=HOUSTON_ROUTE.intersections.find(j=>j.at-t>0&&j.at-t<2.2);
         notice.textContent = available
           ? sim.canDeliver(available) ? `THROW ${available.side.toUpperCase()}!` : `${available.side.toUpperCase()} ${available.setback ? "SIDEWALK" : "ROAD LANE"}!`
-          : junction ? "INTERSECTION • CHECK CROSS TRAFFIC" : next
+          : special.warning ? "SURPRISE • "+surprise.name.toUpperCase()+"!" : junction ? "INTERSECTION • CHECK CROSS TRAFFIC" : next
             ? `NEXT: ${next.side.toUpperCase()} ${next.setback ? "SIDEWALK" : "ROAD"} IN ${Math.max(0, Math.ceil(next.at - t))}s`
             : "FINISH THE ROUTE";
       }

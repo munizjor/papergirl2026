@@ -1,5 +1,5 @@
 import { trafficPose, carOverlapsRider } from "./traffic.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, type EditionHazardKind } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
@@ -13,7 +13,7 @@ export function deliveryX(t: Subscriber) {
 }
 export function isAnimal(h: Hazard) { return h.kind === "cat" || h.kind === "dog"; }
 export function isSidewalk(x: number) { return (x >= 160 && x <= 203) || (x >= 437 && x <= 480); }
-export type Mode = "title" | "playing" | "paused" | "results";
+export type Mode = "title" | "playing" | "paused" | "results" | "edition";
 export interface Input {
   left: boolean;
   right: boolean;
@@ -22,7 +22,7 @@ export interface Input {
   forward?: boolean;
 }
 export type Signal = {
-  kind: "delivery" | "miss" | "crash" | "bundle" | "throw" | "jump";
+  kind: "delivery" | "miss" | "crash" | "bundle" | "throw" | "jump" | "edition";
   text: string;
   side?: "left" | "right";
   target?: string;
@@ -47,15 +47,29 @@ export class Simulation {
   reason = "";
   signals: Signal[] = [];
   animalX = new Map<string, number>();
+  edition=1;
+  completedEditions=0;
+  totalDelivered=0;
+  lastEditionDelivered=0;
+  lastEditionRating="TRY AGAIN";
+  editionCountdown=0;
+  private order:EditionHazardKind[]=[...EDITION_HAZARDS];
+  private rng:()=>number;
+  constructor(rng:()=>number=Math.random){this.rng=rng;}
+  get editionHazard(){return createEditionHazard(this.order[(this.edition-1)%EDITION_HAZARDS.length]);}
+  editionPose(){return editionHazardPose(this.editionHazard,this.time);}
   start() {
+    this.edition=1;this.completedEditions=0;this.totalDelivered=0;this.lastEditionDelivered=0;this.lastEditionRating="TRY AGAIN";this.editionCountdown=0;
+    this.order=[...EDITION_HAZARDS];
+    this.elapsedReal=0;this.lives=3;this.score=0;
+    this.resetRoute();
+  }
+  private resetRoute() {
     this.mode = "playing";
     this.time = 0;
-    this.elapsedReal=0;
     this.speedFactor=1;
     this.x = 320;
     this.papers = 16;
-    this.lives = 3;
-    this.score = 0;
     this.delivered.clear();
     this.missed.clear();
     this.hit.clear();
@@ -67,6 +81,24 @@ export class Simulation {
     this.reload = 0;
     this.reason = "";
     this.signals = [];
+  }
+  private completeEdition(){
+    this.completedEditions++;
+    this.lastEditionDelivered=this.delivered.size;
+    this.lastEditionRating=this.routeRating();
+    const previous=this.editionHazard.kind;
+    this.edition++;
+    if((this.edition-1)%EDITION_HAZARDS.length===0){
+      this.order=[...EDITION_HAZARDS];
+      for(let i=this.order.length-1;i>0;i--){
+        const j=Math.max(0,Math.min(i,Math.floor(this.rng()*(i+1))));
+        [this.order[i],this.order[j]]=[this.order[j],this.order[i]];
+      }
+      if(this.order[0]===previous)[this.order[0],this.order[1]]=[this.order[1],this.order[0]];
+    }
+    this.mode="edition";
+    this.editionCountdown=2.5;
+    this.signals.push({kind:"edition",text:"EDITION "+this.edition});
   }
   pause() {
     if (this.mode === "playing") this.mode = "paused";
@@ -117,7 +149,13 @@ export class Simulation {
   jumpHeight(){ return this.jump>0 ? Math.sin(Math.PI*(1-this.jump/JUMP_DURATION))*JUMP_APEX : 0; }
   /** Fixed-size substeps retain encounters at boosted speed even if a render supplies a larger delta. */
   tick(dt:number,input:Input){
-    if(this.mode!=="playing"||!Number.isFinite(dt)||dt<=0)return;
+    if(!Number.isFinite(dt)||dt<=0)return;
+    if(this.mode==="edition"){
+      this.editionCountdown=Math.max(0,this.editionCountdown-dt);
+      if(this.editionCountdown<=1e-9)this.resetRoute();
+      return;
+    }
+    if(this.mode!=="playing")return;
     let remaining=dt,first=true;
     while(remaining>1e-9&&this.mode==="playing"){
       const step=Math.min(STEP,remaining);
@@ -164,6 +202,7 @@ export class Simulation {
         });
         if (target && this.canDeliver(target)) {
           this.delivered.add(target.id);
+          this.totalDelivered++;
           this.score += 100;
           this.signals.push({
             kind: "delivery",
@@ -223,6 +262,18 @@ export class Simulation {
         }
       }
     }
+    const special=this.editionHazard, pose=this.editionPose(), id="edition-hazard";
+    if(pose.visible&&!this.hit.has(id)&&!this.clearedCars.has(id)&&
+       Math.abs(this.x-pose.x)<special.halfWidth+10&&
+       Math.abs(PLAYER_Y-pose.y)<special.halfDepth+10){
+      if(this.jumpHeight()>=special.clearance){
+        this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR!"});
+      }else if(this.invuln===0){
+        this.hit.add(id);this.lives--;this.invuln=1.6;
+        this.signals.push({kind:"crash",text:"WATCH OUT! "+special.name});
+        if(this.lives<=0){this.finish("BIKE DOWN");return;}
+      }
+    }
     // Buildings/props are static world geometry, shared with the renderer.
     if (this.invuln === 0) {
       const building = BUILDINGS.find(b => !this.hit.has(b.id) &&
@@ -255,13 +306,12 @@ export class Simulation {
         this.signals.push({ kind: "bundle", text: "+3 PAPERS" });
       }
     }
-    if (this.time >= HOUSTON_ROUTE.duration) this.finish("ROUTE COMPLETE");
+    if (this.time >= HOUSTON_ROUTE.duration) this.completeEdition();
   }
-  rating() {
+  rating() { return this.mode==="edition"?this.lastEditionRating:this.routeRating(); }
+  private routeRating() {
     const n = this.delivered.size;
-    return this.reason !== "ROUTE COMPLETE"
-      ? "TRY AGAIN"
-      : n === 12
+    return n === 12
         ? "GOLD"
         : n >= 10
           ? "SILVER"
