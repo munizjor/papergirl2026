@@ -67,7 +67,7 @@ test("first ten can be delivered via steering inputs and visible openings", () =
       (h) => Math.abs(h.at - s.time) < 1.4,
     );
     if (n) goal = deliveryX(n);
-    else if (Math.abs(s.time-s.editionHazard.at)<2) goal=245;
+    else if (Math.abs(s.time-s.editionHazard.at)<2) goal=s.editionHazard.kind==="train"?170:245;
     else if (hazard) goal = s.hazardBaseX(hazard) < 320 ? 395 : 245;
     const ready = s.available();
     const fire =
@@ -231,6 +231,19 @@ test("real steering can complete first ten deliveries while alternating boost an
   }
   assert.equal(s.mode,"story-stop");s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);
   assert.equal(s.lastEditionRating,"GOLD");assert.equal(s.lastEditionDelivered,10);assert.ok(s.lives>0);assert.ok(s.elapsedReal<90&&s.elapsedReal>45);
+ }
+});
+
+test("the opening edition features the railroad crossing on every fresh run",()=>{
+ const s=new Simulation(()=>.42);
+ for(const lives of [3,99,3]){
+  s.start(lives);
+  const h=s.editionHazard;
+  assert.equal(h.kind,"train");
+  assert.equal(h.warningAt,10);
+  assert.equal(h.at,14);
+  assert.equal(editionHazardPose(h,h.warningAt).warning,true);
+  assert.equal(editionHazardPose(h,h.at).x,320);
  }
 });
 

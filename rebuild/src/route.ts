@@ -103,12 +103,14 @@ BUILDINGS.push(
 );
 const width = (b:Building)=>b.halfWidth ?? 36*b.scale;
 const depth = (b:Building)=>b.halfDepth ?? 20*b.scale;
+// Reserve the same rail corridor in every edition so scenery never covers the track.
+const RAILROAD_AT = 14;
 const junctionClear = (at:number, seconds:number)=>!INTERSECTIONS.some(j=>Math.abs(j.at-at)<seconds);
 const fits = (b:Building)=>!BUILDINGS.some(a=>Math.abs(a.x-b.x)<width(a)+width(b)+6 && Math.abs(a.at-b.at)*90<depth(a)+depth(b)+12);
 for(const [sideIndex,side] of (["left","right"] as const).entries()){
   for(let n=0;n<45;n++){
     const at=-2.8+n*2.15+sideIndex*.85;
-    if(at>94 || !junctionClear(at,1.75)) continue;
+    if(at>94 || !junctionClear(at,1.75) || Math.abs(at-RAILROAD_AT)<1.05) continue;
     if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side && Math.abs(s.at-at)<1.05)) continue;
     const i=n+sideIndex*3, left=side==="left", commercial=i%8===4||i%8===7;
     const art=(["warehouse","stripmall","cornerstore","apartments","supply"] as const)[(Math.floor(i/4)+sideIndex)%5];
@@ -128,7 +130,7 @@ for(let i=0;i<59;i++){
     const offset=side==="left"?0:2, left=side==="left";
     const inner=([128,141,153,135,148,155] as const)[(i+offset)%6];
     const x=left?inner:640-inner;
-    if(!junctionClear(at,1.35)) continue;
+    if(!junctionClear(at,1.35) || Math.abs(at-RAILROAD_AT)<.55) continue;
     if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side&&Math.abs(s.at-at)<1.35)) continue;
     if(BUILDINGS.some(b=>Math.abs(b.x-x)<width(b)+20 && Math.abs(b.at-at)*90<depth(b)+18)) continue;
     const kind=(["tree","streetlamp","flowerbed","hydrant","newsbox","tree"] as const)[(i+offset)%6];
@@ -138,7 +140,8 @@ for(let i=0;i<59;i++){
 }
 
 // One unusual encounter per edition, in a subscriber-free stretch of the road.
-export const EDITION_HAZARDS = ["gullwing","train","semi","ufo","birds","plane","helicopter","bus","tractor","ambulance","motorcycle","parade-float","street-sweeper","balloon","delivery-van"] as const;
+// The signed railroad crossing opens Edition 1; the gullwing follows in Edition 2.
+export const EDITION_HAZARDS = ["train","gullwing","semi","ufo","birds","plane","helicopter","bus","tractor","ambulance","motorcycle","parade-float","street-sweeper","balloon","delivery-van"] as const;
 export type EditionHazardKind = typeof EDITION_HAZARDS[number];
 export type EditionHazard = {kind:EditionHazardKind;name:string;at:number;warningAt:number;halfWidth:number;halfDepth:number;clearance:number};
 const SPECIAL:Record<EditionHazardKind,[string,number,number,number]> = {
@@ -151,7 +154,7 @@ const SPECIAL:Record<EditionHazardKind,[string,number,number,number]> = {
 export function createEditionHazard(kind:EditionHazardKind):EditionHazard{
  const [name,halfWidth,halfDepth,clearance]=SPECIAL[kind];
  // A track in the gap between the Astrodome lot and the preceding block.
- const at=kind==="train"?14:15;
+ const at=kind==="train"?RAILROAD_AT:15;
  return {kind,name,at,warningAt:kind==="train"?at-4:12.9,halfWidth,halfDepth,clearance};
 }
 /** The world-aligned railroad bed uses the same scrolling axis as the train. */

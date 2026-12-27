@@ -64,9 +64,12 @@ test("edition surprises keep a 15-item unique rotation with a signed railroad cr
  const kinds=route.EDITION_HAZARDS;
  assert.equal(kinds.length,15);
  assert.equal(new Set(kinds).size,15);
- assert.equal(kinds[1],"train");
+ assert.equal(kinds[0],"train");
+ assert.equal(kinds[1],"gullwing");
  const h=route.createEditionHazard("train");
  assert.equal(h.at-h.warningAt,4);
+ assert.ok(!BUILDINGS.some(b=>!b.subscriber&&!b.art?.startsWith("landmark-")&&Math.abs(b.at-h.at)<1.05),"no building roofs above rails");
+ assert.ok(!EDGE_PROPS.some(p=>Math.abs(p.at-h.at)<.55),"clear trackside signs and rail bed");
  assert.ok(!route.editionHazardPose(h,h.warningAt-.01).warning);
  assert.ok(route.editionHazardPose(h,h.warningAt).warning);
  const before=route.editionHazardPose(h,h.at-.5), center=route.editionHazardPose(h,h.at), after=route.editionHazardPose(h,h.at+.5);
