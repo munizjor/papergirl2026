@@ -149,3 +149,18 @@ for index, color in enumerate(('blue', 'green', 'red')):
             canvas = Image.new('RGBA',(52,52))
             canvas.alpha_composite(im,((52-im.width)//2,(52-im.height)//2))
             canvas.save(out/f'car-{direction}{index}.png',optimize=True)
+
+# V20 DeLorean family supplied in all eight directional views; match ordinary car lengths.
+for direction in ('rear','front','left','right','up-left','up-right','down-left','down-right'):
+    path=source/'v20'/f'{direction}.png'
+    if path.exists():
+        im=Image.open(path).convert('RGBA')
+        alpha=im.getchannel('A').point(lambda v:255 if v>=128 else 0)
+        im.putalpha(alpha);im=im.crop(alpha.getbbox())
+        if direction in ('rear','front'): canvas_size,limit=(40,52),(33,46)
+        elif direction in ('left','right'): canvas_size,limit=(52,40),(46,33)
+        else: canvas_size,limit=(52,52),(44,44)
+        im.thumbnail(limit,N)
+        canvas=Image.new('RGBA',canvas_size)
+        canvas.alpha_composite(im,((canvas.width-im.width)//2,(canvas.height-im.height)//2))
+        canvas.save(out/f'delorean-{direction}.png',optimize=True)

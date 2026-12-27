@@ -11,7 +11,7 @@ export type Hazard = {
   lane: 0 | 1 | 2 | 3 | 4;
   x?: number;
   direction?: "oncoming" | "same";
-  art?:"swanga-burgundy"|"swanga-gold";
+  art?:"swanga-burgundy"|"swanga-gold"|"delorean";
   movement?: "straight" | "cross" | "turn";
   intersectionAt?: number;
   fromSide?: "left" | "right";
@@ -41,8 +41,8 @@ export const HOUSTON_ROUTE: {
     { id: "traffic-1", at: 4, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-2", at: 11, lane: 3, kind: "car", direction: "same", art:"swanga-burgundy" },
     { id: "traffic-3", at: 18, lane: 3, kind: "car", direction: "same" },
-    { id: "traffic-4", at: 24.5, lane: 3, kind: "car", direction: "same" },
-    { id: "traffic-5", at: 31, lane: 1, kind: "car", direction: "oncoming" },
+    { id: "traffic-4", at: 25.5, lane: 3, kind: "car", direction: "same" },
+    { id: "traffic-5", at: 31, lane: 1, kind: "car", direction: "oncoming", art:"delorean" },
     { id: "traffic-6", at: 39, lane: 3, kind: "car", direction: "same", art:"swanga-gold" },
     { id: "traffic-7", at: 45, lane: 1, kind: "car", direction: "oncoming" },
     { id: "traffic-8", at: 52, lane: 3, kind: "car", direction: "same" },
@@ -51,8 +51,8 @@ export const HOUSTON_ROUTE: {
     { id: "traffic-11", at: 76, lane: 1, kind: "car", direction: "oncoming" },
     { id: "traffic-12", at: 85, lane: 3, kind: "car", direction: "same" },
     { id: "cross-maple", at: 21.25, intersectionAt: 20.8, lane: 1, kind: "car", movement: "cross", fromSide: "left" },
-    { id: "turn-maple", at: 19.8, intersectionAt: 20.8, lane: 3, kind: "car", movement: "turn", fromSide: "right", direction: "same" },
-    { id: "cross-main", at: 43.05, intersectionAt: 42.6, lane: 3, kind: "car", movement: "cross", fromSide: "right" },
+    { id: "turn-maple", at: 19.8, intersectionAt: 20.8, lane: 3, kind: "car", movement: "turn", fromSide: "right", direction: "same", art:"delorean" },
+    { id: "cross-main", at: 43.05, intersectionAt: 42.6, lane: 3, kind: "car", movement: "cross", fromSide: "right", art:"delorean" },
     { id: "turn-oak", at: 70.2, intersectionAt: 70.7, lane: 1, kind: "car", movement: "turn", fromSide: "left", direction: "oncoming" },
     { id: "h1", at: 22.7, lane: 4, kind: "mailbox" },
     { id: "h2", at: 27, lane: 0, kind: "dog" },
@@ -145,11 +145,11 @@ export const EDITION_HAZARDS = ["train","gullwing","semi","ufo","birds","plane",
 export type EditionHazardKind = typeof EDITION_HAZARDS[number];
 export type EditionHazard = {kind:EditionHazardKind;name:string;at:number;warningAt:number;halfWidth:number;halfDepth:number;clearance:number};
 const SPECIAL:Record<EditionHazardKind,[string,number,number,number]> = {
- gullwing:["SILVER GULLWING",22,27,31], train:["TRAIN CROSSING",96,24,Infinity], semi:["SEMI TRUCK",24,42,Infinity],
+ gullwing:["SILVER DELOREAN",33,40.5,31], train:["TRAIN CROSSING",96,24,Infinity], semi:["SEMI TRUCK",24,42,Infinity],
  ufo:["LOW-FLYING UFO",33,20,Infinity], birds:["LOW SWOOPING BIRDS",27,13,Infinity], plane:["LOW-FLYING PLANE",39,14,Infinity],
  helicopter:["LOW HELICOPTER",36,24,Infinity], bus:["CITY BUS",26,34,Infinity], tractor:["TRACTOR",25,28,Infinity],
- ambulance:["AMBULANCE",23,29,31], motorcycle:["MOTORCYCLE",13,23,22], "parade-float":["PARADE FLOAT",30,33,Infinity],
- "street-sweeper":["STREET SWEEPER",26,25,Infinity], balloon:["LOW BALLOON",28,24,Infinity], "delivery-van":["DELIVERY VAN",23,29,31]
+ ambulance:["AMBULANCE",34.5,43.5,31], motorcycle:["MOTORCYCLE",13,23,22], "parade-float":["PARADE FLOAT",30,33,Infinity],
+ "street-sweeper":["STREET SWEEPER",26,25,Infinity], balloon:["LOW BALLOON",28,24,Infinity], "delivery-van":["DELIVERY VAN",34.5,43.5,31]
 };
 export function createEditionHazard(kind:EditionHazardKind):EditionHazard{
  const [name,halfWidth,halfDepth,clearance]=SPECIAL[kind];

@@ -37,7 +37,7 @@ test("swanga wide rims are represented in collision footprint while lane clearan
  const car:Hazard={id:"swanga",at:20,lane:3,kind:"car",direction:"same",art:"swanga-burgundy"};
  const pose=trafficPose(car,20);
  assert.ok(carOverlapsRider(pose,pose.x+34));
- assert.ok(!carOverlapsRider(pose,pose.x+43));
+ assert.ok(!carOverlapsRider(pose,pose.x+51));
 });
 
 test("eight directional sprites face actual traffic headings without changing swanga art",async()=>{
@@ -62,4 +62,26 @@ test("eight directional sprites face actual traffic headings without changing sw
  assert.deepEqual(visual(same,0,315),{key:"car-up-left0",angle:0});
  assert.deepEqual(visual(same,0,-135),{key:"car-down-left0",angle:0});
  assert.deepEqual(visual({...same,art:"swanga-gold"},1,0),{key:"swanga-gold",angle:0});
+});
+
+test("enlarged cars reflect their visual footprint while the smaller rider has a safe adjacent lane",async()=>{
+ const m=await import("./traffic.ts");
+ const car:Hazard={id:"regular",at:20,lane:3,kind:"car",direction:"same"};
+ const wide:Hazard={...car,art:"swanga-gold"};
+ assert.ok(Math.abs(m.trafficScale(car)-1.68)<1e-9);
+ assert.ok(Math.abs(m.trafficScale(wide)-1.56)<1e-9);
+ assert.equal(m.RIDER_SCALE,.84);
+ const p=m.trafficPose(car,20);
+ assert.ok(carOverlapsRider(p,p.x+33));
+ assert.ok(!carOverlapsRider(p,p.x+75));
+ const s=m.trafficPose(wide,20);
+ assert.ok(carOverlapsRider(s,s.x+43));
+ assert.ok(!carOverlapsRider(s,s.x+75));
+});
+test("DeLorean artwork follows all eight headings",async()=>{
+ const m=await import("./traffic.ts");
+ const h:Hazard={...leftCross,art:"delorean"};
+ for(const [heading,key] of [[0,"rear"],[45,"up-right"],[90,"right"],[135,"down-right"],[180,"front"],[225,"down-left"],[270,"left"],[315,"up-left"]] as const){
+  assert.deepEqual(m.trafficVisual(h,1,heading),{key:"delorean-"+key,angle:0});
+ }
 });

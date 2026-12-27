@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose } from "./route.ts";
-import { trafficPose, carOverlapsRider } from "./traffic.ts";
+import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function waitStoryStop(s:Simulation){
  for(let i=0;i<1800&&s.mode==="playing";i++)s.tick(STEP,idle);
@@ -66,7 +66,10 @@ test("first ten can be delivered via steering inputs and visible openings", () =
     const hazard = HOUSTON_ROUTE.hazards.find(
       (h) => Math.abs(h.at - s.time) < 1.4,
     );
-    if (n) goal = deliveryX(n);
+    if(s.time>=42.3&&s.time<43.12)goal=245; // wait for cross traffic before crossing to the next subscriber
+    else if(s.time>=25.9&&s.time<27.8)goal=320; // center lane stays between car and chasing dog
+    else if (n) goal = deliveryX(n);
+    else if(s.time>=21.4&&s.time<22.95)goal=245; // move left once cross traffic clears, before the larger merging car reaches the rider
     else if (Math.abs(s.time-s.editionHazard.at)<2) goal=s.editionHazard.kind==="train"?170:245;
     else if (hazard) goal = s.hazardBaseX(hazard) < 320 ? 395 : 245;
     const ready = s.available();
@@ -213,8 +216,8 @@ test("boost uses wall time for cooldown and jump height and does not duplicate l
 test("boosted jump remains correctly timed, buildings cannot be vaulted",()=>{
  const h=HOUSTON_ROUTE.hazards.find(h=>h.kind==="car"&&!h.movement)!;
  const s=new Simulation();s.start();s.time=h.at-.72;s.x=s.hazardX(h);s.speedFactor=1.35;
- // Same-direction car first overlap begins roughly 0.70 route sec before center.
- const enter=h.at-32/45;s.time=enter-.38;s.tick(STEP,{...idle,forward:true,jump:true});
+ // Calculate the bigger car’s contact window rather than relying on the old 32px footprint.
+ const enter=h.at-(trafficPose(h,h.at).halfDepth??44)/45;s.time=enter-.38;s.tick(STEP,{...idle,forward:true,jump:true});
  while(s.time<h.at+.8&&s.mode==="playing")s.tick(STEP,{...idle,forward:true});
  assert.equal(s.lives,3);assert.ok(s.clearedCars.has(h.id));
  const b=BUILDINGS.find(b=>b.at>20)!;s.start();s.x=b.x;s.time=b.at;s.jump=.55;
@@ -226,7 +229,7 @@ test("real steering can complete first ten deliveries while alternating boost an
    let goal=320;
    const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
    const h=HOUSTON_ROUTE.hazards.find(h=>Math.abs(h.at-s.time)<1.4);
-   if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?170:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
+   if(s.time>=42.3&&s.time<43.12)goal=245;else if(s.time>=25.9&&s.time<27.8)goal=320;else if(n)goal=deliveryX(n);else if(s.time>=21.4&&s.time<22.95)goal=245;else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?170:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
    const ready=s.available();s.tick(STEP,{left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),jump:false,forward:boost(s.time)});
   }
   assert.equal(s.mode,"story-stop");s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);
@@ -282,7 +285,7 @@ test("31 successive editions remain fully playable with no teleport, including e
   let goal=320;
   const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
   const h=HOUSTON_ROUTE.hazards.find(h=>Math.abs(h.at-s.time)<1.4);
-  if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?170:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
+  if(s.time>=42.3&&s.time<43.12)goal=245;else if(s.time>=25.9&&s.time<27.8)goal=320;else if(n)goal=deliveryX(n);else if(s.time>=21.4&&s.time<22.95)goal=245;else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?170:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
   const ready=s.available();s.tick(STEP,{...idle,left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),forward:s.time%10<4});
  }
  assert.equal(s.edition,32);assert.equal(s.lives,3);assert.ok(s.totalDelivered>=31*12-2&&s.totalDelivered<=31*12);assert.equal(s.score,s.totalDelivered*100);
@@ -371,9 +374,8 @@ test("story warning drives through the top of the visible world without disappea
   if(!now.visible){assert.ok(previous.y<-640);break;}
   assert.ok(Math.abs(now.y-previous.y)<10,"SUV position must be continuous");
   for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
-   const p=trafficPose(h,s.time), horizontal=Math.abs(p.angle%180)>45;
-   const hw=horizontal?(p.halfDepth??32):(p.halfWidth??29), hd=horizontal?(p.halfWidth??29):(p.halfDepth??32);
-   assert.ok(Math.abs(now.x-p.x)>=hw+24||Math.abs(now.y-p.y)>=hd+33,"SUV overlap with "+h.id);
+   const p=trafficPose(h,s.time),{hw,hd}=storyTrafficClearance(p);
+   assert.ok(Math.abs(now.x-p.x)>=hw||Math.abs(now.y-p.y)>=hd,"SUV overlap with "+h.id);
   }
   previous=now;
  }
@@ -390,12 +392,10 @@ test("all narrative SUVs remain collision-free throughout ordinary and boosted f
    const poses=s.storyPoses();
    for(const [j,p] of poses.entries()){
     const special=s.editionHazard,sp=s.editionPose();
-    if(sp.visible)assert.ok(Math.abs(sp.x-p.x)>=special.halfWidth+24||Math.abs(sp.y-p.y)>=special.halfDepth+33,"special vehicle overlap");
-    for(const other of poses.slice(j+1))assert.ok(Math.abs(other.y-p.y)>=66||Math.abs(other.x-p.x)>=48,"story SUV collision "+s.time.toFixed(2)+" "+JSON.stringify([p,other]));
+    if(sp.visible)assert.ok(Math.abs(sp.x-p.x)>=special.halfWidth+SUV_WIDTH/2||Math.abs(sp.y-p.y)>=special.halfDepth+SUV_LENGTH/2,"special vehicle overlap");
+    for(const other of poses.slice(j+1))assert.ok(Math.abs(other.y-p.y)>=SUV_LENGTH||Math.abs(other.x-p.x)>=SUV_WIDTH,"story SUV collision "+s.time.toFixed(2)+" "+JSON.stringify([p,other]));
     for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
-     const c=trafficPose(h,s.time),a=c.angle*Math.PI/180;
-     const hw=Math.abs(Math.cos(a))*(c.halfWidth??29)+Math.abs(Math.sin(a))*(c.halfDepth??32)+24;
-     const hd=Math.abs(Math.sin(a))*(c.halfWidth??29)+Math.abs(Math.cos(a))*(c.halfDepth??32)+33;
+     const c=trafficPose(h,s.time),{hw,hd}=storyTrafficClearance(c);
      assert.ok(Math.abs(c.x-p.x)>=hw||Math.abs(c.y-p.y)>=hd, "traffic overlap "+h.id+" at "+s.time.toFixed(2));
     }
    }

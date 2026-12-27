@@ -5,7 +5,7 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
-import { trafficPose, trafficVisual } from "./traffic.ts";
+import { trafficPose, trafficVisual, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
 const W = WORLD_WIDTH,
@@ -324,6 +324,7 @@ class RouteScene extends Phaser.Scene {
       "car-front2",
       "car-left0", "car-left1", "car-left2",
       "car-right0", "car-right1", "car-right2",
+      ...["rear","front","left","right","up-right","down-right","down-left","up-left"].map(direction=>"delorean-"+direction),
       ...["up-right","down-right","down-left","up-left"].flatMap(direction=>[0,1,2].map(i=>"car-"+direction+i)),
       "bin",
       "hydrant",
@@ -423,7 +424,7 @@ class RouteScene extends Phaser.Scene {
         sprite: this.add
           .image(sim.hazardX(h), 0, key)
           .setOrigin(0.5, h.kind === "car" ? 0.5 : 0.8)
-          .setScale(h.kind === "car" ? h.art ? 1.04 : 1.12 : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
+          .setScale(h.kind === "car" ? trafficScale(h) : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
           .setAngle(h.kind === "car" ? trafficVisual(h,i,trafficPose(h,0).angle).angle : 0)
           .setDepth(5),
         warning: this.add
@@ -438,7 +439,7 @@ class RouteScene extends Phaser.Scene {
           .setDepth(6),
       });
     }
-    this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(34,66).setDepth(6.6).setVisible(false));
+    this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(SUV_WIDTH,SUV_LENGTH).setDepth(6.6).setVisible(false));
     this.storyLabels=Array.from({length:3},()=>this.add.text(0,0,"ICE",{fontFamily:"monospace",fontSize:"13px",color:"#fff5da",backgroundColor:"#24323f",padding:{x:3,y:1}}).setOrigin(.5,1).setDepth(7.1).setVisible(false));
     this.storyLights = this.add.graphics().setDepth(6.7);
     this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
@@ -451,12 +452,12 @@ class RouteScene extends Phaser.Scene {
       );
     this.paceFX = this.add.graphics().setDepth(7);
     this.shadow = this.add
-      .ellipse(320, PLAYER_Y, 30, 12, 0x132d2d, 0.5)
+      .ellipse(320, PLAYER_Y, 30*RIDER_MULTIPLIER, 12*RIDER_MULTIPLIER, 0x132d2d, 0.5)
       .setDepth(7);
     this.player = this.add
       .sprite(320, PLAYER_Y, "tito-rider0")
       .setOrigin(0.5, 0.96)
-      .setScale(1.2)
+      .setScale(RIDER_SCALE)
       .setDepth(8);
     this.plantedFoot=this.add.graphics().setDepth(8.1);
     this.paper = this.add
@@ -661,7 +662,7 @@ class RouteScene extends Phaser.Scene {
       const a = this.hazards.get(h.id)!;
       const pose=h.kind==="car"?trafficPose(h,t):null;
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
-        visible = x>-65 && x<W+65 && y > viewTop-65 && y < viewBottom + 60;
+        visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + 80;
       a.sprite.setVisible(visible).setPosition(x, y);
       if(pose) {
         const visual=trafficVisual(h,i,pose.angle);
@@ -683,24 +684,24 @@ class RouteScene extends Phaser.Scene {
       a.warning
         .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : h.movement==="cross" ? "CROSS!" : h.movement==="turn" ? "TURN!" : "!")
         .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
-        .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : 45)));
+        .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : h.kind==="car"?60:45)));
     }
     const story = sim.storyPose(), storyPoses=sim.storyPoses();
     this.storyLights.clear();
     for(const [i,suv] of this.storySUVs.entries()){
       const p=storyPoses[i];
-      const visible=!!p&&p.y>viewTop-40&&p.y<viewBottom+40;
+      const visible=!!p&&p.y>viewTop-SUV_LENGTH/2-10&&p.y<viewBottom+SUV_LENGTH/2+10;
       suv.setVisible(visible);const label=this.storyLabels[i].setVisible(visible);if(!p)continue;
-      suv.setPosition(p.x,p.y).setAngle(p.angle);label.setPosition(p.x,p.y-35);
+      suv.setPosition(p.x,p.y).setAngle(p.angle);label.setPosition(p.x,p.y-SUV_LENGTH/2-3);
       if(visible&&p.light&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
-        this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-10:2),p.y-11,8,3);
+        this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-10:2)*CAR_MULTIPLIER,p.y-11*CAR_MULTIPLIER,8*CAR_MULTIPLIER,3*CAR_MULTIPLIER);
     }
     if (story.stage === "horn" && this.lastStoryStage !== "horn") audio.horn();
     this.lastStoryStage = story.stage;
     const surprise=sim.editionHazard, special=sim.editionPose();
     const specialVisible=sim.mode!=="title" && special.visible && special.x > -150 && special.x < W+150 && special.y > viewTop-125 && special.y < viewBottom+125;
-    this.special.setVisible(specialVisible).setTexture("edition-"+surprise.kind)
-      .setDisplaySize(special.width,special.height).setRotation(special.angle)
+    this.special.setVisible(specialVisible).setTexture(surprise.kind==="gullwing"?"delorean-front":"edition-"+surprise.kind)
+      .setDisplaySize(special.width,special.height).setRotation(surprise.kind==="gullwing"?0:special.angle)
       .setPosition(special.x,special.y-special.altitude);
     drawFreightCars(this.freight,waiting?sim.trainPoses():[],W);
     this.specialShadow.setVisible(specialVisible&&surprise.kind!=="train").setPosition(special.x,special.y)
@@ -720,7 +721,7 @@ class RouteScene extends Phaser.Scene {
     if (sim.mode==="playing" && sim.speedFactor>1.04 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const strength=Math.min(1,(sim.speedFactor-1)/(BOOST_FACTOR-1));
       this.paceFX.lineStyle(2,0xf4d48a,.35+strength*.35);
-      for(const offset of [-19,19]){
+      for(const offset of [-13,13]){
         this.paceFX.lineBetween(sim.x+offset,PLAYER_Y+7,sim.x+offset,PLAYER_Y+16+strength*16);
       }
     }
@@ -733,10 +734,10 @@ class RouteScene extends Phaser.Scene {
     if(waiting){
       const x=Math.round(sim.x),y=PLAYER_Y;
       // The stationary bike uses the straight pose; one blue-trousered leg rests on the ground.
-      this.plantedFoot.lineStyle(6,0x1a2936).lineBetween(x+4,y-17,x+12,y-11).lineBetween(x+12,y-11,x+12,y-1);
-      this.plantedFoot.lineStyle(3,0x779ba9).lineBetween(x+4,y-17,x+12,y-11).lineBetween(x+12,y-11,x+12,y-1);
-      this.plantedFoot.fillStyle(0x172735).fillRect(x+10,y-3,9,6);
-      this.plantedFoot.fillStyle(0xe9e1cf).fillRect(x+11,y-3,7,4);
+      this.plantedFoot.lineStyle(4,0x1a2936).lineBetween(x+3,y-12,x+8,y-8).lineBetween(x+8,y-8,x+8,y-1);
+      this.plantedFoot.lineStyle(2,0x779ba9).lineBetween(x+3,y-12,x+8,y-8).lineBetween(x+8,y-8,x+8,y-1);
+      this.plantedFoot.fillStyle(0x172735).fillRect(x+7,y-2,6,4);
+      this.plantedFoot.fillStyle(0xe9e1cf).fillRect(x+8,y-2,5,3);
     }
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {

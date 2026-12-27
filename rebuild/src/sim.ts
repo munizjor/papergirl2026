@@ -1,4 +1,4 @@
-import { trafficPose, carOverlapsRider } from "./traffic.ts";
+import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 import { TRAIN_STOP_LEAD, trainConsist, trainPoses, trainCleared, type FreightKind } from "./train.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, type EditionHazardKind } from "./route.ts";
 export const PLAYER_Y = 315,
@@ -101,18 +101,16 @@ export class Simulation {
     }));
   }
   storyPose():StoryPose{return this.storyPoses()[0]??{visible:false,x:320,y:this.viewBottom+60,angle:0,stage:null,light:null};}
-  private spawnStoryVehicle(stage:StoryVehicle["stage"],y=this.viewBottom+55):StoryVehicle{
+  private spawnStoryVehicle(stage:StoryVehicle["stage"],y=this.viewBottom+70):StoryVehicle{
     // Spawn outside the viewport and behind a vehicle already occupying that space.
     for(let pass=0;pass<4;pass++){
       for(const h of HOUSTON_ROUTE.hazards){
         if(h.kind!=="car")continue;
-        const p=trafficPose(h,this.time),a=p.angle*Math.PI/180;
-        const hw=Math.abs(Math.cos(a))*(p.halfWidth??29)+Math.abs(Math.sin(a))*(p.halfDepth??32)+24;
-        const hd=Math.abs(Math.sin(a))*(p.halfWidth??29)+Math.abs(Math.cos(a))*(p.halfDepth??32)+33;
+        const p=trafficPose(h,this.time),{hw,hd}=storyTrafficClearance(p);
         if(Math.abs(p.x-320)<hw&&Math.abs(p.y-y)<hd+15)y=p.y+hd+15;
       }
       const h=this.editionHazard,p=this.editionPose();
-      if(p.visible&&Math.abs(p.x-320)<h.halfWidth+24&&Math.abs(p.y-y)<h.halfDepth+48)y=p.y+h.halfDepth+48;
+      if(p.visible&&Math.abs(p.x-320)<h.halfWidth+SUV_WIDTH/2&&Math.abs(p.y-y)<h.halfDepth+SUV_LENGTH/2+15)y=p.y+h.halfDepth+SUV_LENGTH/2+15;
     }
     return {stage,x:320,y,velocity:0};
   }
@@ -125,13 +123,13 @@ export class Simulation {
     if(this.finalRequested)return;
     this.storyFired.add(10);this.finalRequested=true;this.storyQueue=[];this.formationHold=0;
     // Reuse a warning that has not passed the lead position. Otherwise let it leave the screen naturally.
-    if(this.warning&&this.warning.y>=PLAYER_Y-85){const lead=this.warning;lead.stage="stop";this.warning=null;this.spawnConvoy(lead);}
+    if(this.warning&&this.warning.y>=PLAYER_Y-100){const lead=this.warning;lead.stage="stop";this.warning=null;this.spawnConvoy(lead);}
     else if(this.warning)this.warningPhase="leave";
     else this.spawnConvoy();
     this.signals.push({kind:"story",text:"SUVS APPROACHING"});
   }
   private spawnConvoy(lead=this.spawnStoryVehicle("stop")){
-    const rear=this.spawnStoryVehicle("stop",Math.max(this.viewBottom+55,lead.y+130));
+    const rear=this.spawnStoryVehicle("stop",Math.max(this.viewBottom+70,lead.y+145));
     this.convoy=[lead,rear];
   }
   /** Follow the center of the road, braking/yielding for crossing/turning traffic instead of teleporting. */
@@ -143,13 +141,11 @@ export class Simulation {
       let min=Infinity;
       for(const h of HOUSTON_ROUTE.hazards){
         if(h.kind!=="car")continue;
-        const p=trafficPose(h,t),a=p.angle*Math.PI/180;
-        const hw=Math.abs(Math.cos(a))*(p.halfWidth??29)+Math.abs(Math.sin(a))*(p.halfDepth??32)+24;
-        const hd=Math.abs(Math.sin(a))*(p.halfWidth??29)+Math.abs(Math.cos(a))*(p.halfDepth??32)+33;
+        const p=trafficPose(h,t),{hw,hd}=storyTrafficClearance(p);
         min=Math.min(min,Math.max(Math.abs(p.x-v.x)-hw,Math.abs(p.y-y)-hd));
       }
       const special=this.editionHazard,sp=editionHazardPose(special,t);
-      if(special.kind!=="train"&&sp.visible)min=Math.min(min,Math.max(Math.abs(sp.x-v.x)-special.halfWidth-24,Math.abs(sp.y-y)-special.halfDepth-33));
+      if(special.kind!=="train"&&sp.visible)min=Math.min(min,Math.max(Math.abs(sp.x-v.x)-special.halfWidth-SUV_WIDTH/2,Math.abs(sp.y-y)-special.halfDepth-SUV_LENGTH/2));
       return min;
     };
     const projectedY=(candidate:number,seconds:number)=>{
@@ -164,7 +160,7 @@ export class Simulation {
       const immediate=clearance(next,this.time), t1=Math.min(HOUSTON_ROUTE.duration,this.time+.28*this.speedFactor),
         later=clearance(projectedY(candidate,.28),t1);
       const quality=Math.min(immediate,later);
-      if(immediate>=1&&quality>=7){chosen=candidate;best=quality;break;}
+      if(immediate>=1&&quality>=2){chosen=candidate;best=quality;break;}
       if(quality>best&&immediate>=0){best=quality;chosen=candidate;}
     }
     const y=projectedY(chosen,dt);
@@ -175,19 +171,19 @@ export class Simulation {
     if(this.edition!==1)return;
     if(this.warning){
       const w=this.warning;
-      const target=this.warningPhase==="leave"?this.viewTop-58:PLAYER_Y-3;
+      const target=this.warningPhase==="leave"?this.viewTop-72:PLAYER_Y-3;
       this.driveStory(w,target,dt,this.warningPhase==="leave"?410:340);
       if(this.warningPhase==="approach"&&Math.abs(w.y-target)<2){this.warningPhase="pace";this.warningHold=0;}
       else if(this.warningPhase==="pace"){this.warningHold+=dt;if(this.warningHold>=.7)this.warningPhase="leave";}
-      if(this.warningPhase==="leave"&&w.y<=this.viewTop-50){
+      if(this.warningPhase==="leave"&&w.y<=this.viewTop-65){
         this.warning=null;
         if(this.finalRequested)this.spawnConvoy();else this.beginWarning();
       }
     }
     if(this.convoy.length===2){
-      const [front,rear]=this.convoy, frontTarget=PLAYER_Y-85,rearTarget=PLAYER_Y+78;
-      this.driveStory(front,frontTarget,dt,400,-Infinity,rear.y-84);
-      this.driveStory(rear,Math.max(rearTarget,front.y+110),dt,380,front.y+84);
+      const [front,rear]=this.convoy, frontTarget=PLAYER_Y-100,rearTarget=PLAYER_Y+88;
+      this.driveStory(front,frontTarget,dt,400,-Infinity,rear.y-110);
+      this.driveStory(rear,Math.max(rearTarget,front.y+125),dt,380,front.y+110);
       if(Math.abs(front.y-frontTarget)<2&&Math.abs(rear.y-rearTarget)<2)this.formationHold+=dt;
       else this.formationHold=0;
       if(this.formationHold>=.65){
