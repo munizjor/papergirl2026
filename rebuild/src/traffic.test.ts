@@ -70,7 +70,7 @@ test("enlarged cars reflect their visual footprint while the smaller rider has a
  const wide:Hazard={...car,art:"swanga-gold"};
  assert.ok(Math.abs(m.trafficScale(car)-1.68)<1e-9);
  assert.ok(Math.abs(m.trafficScale(wide)-1.56)<1e-9);
- assert.equal(m.RIDER_SCALE,.84);
+ assert.ok(Math.abs(m.RIDER_SCALE-1.008)<1e-9);
  const p=m.trafficPose(car,20);
  assert.ok(carOverlapsRider(p,p.x+33));
  assert.ok(!carOverlapsRider(p,p.x+75));

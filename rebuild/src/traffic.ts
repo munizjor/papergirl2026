@@ -3,7 +3,7 @@ import type { Hazard } from "./route.ts";
 export type TrafficPose = { x: number; y: number; angle: number; halfWidth?:number;halfDepth?:number };
 export const PLAYER_LINE = 315;
 export const SCROLL_SPEED = 90;
-export const CAR_MULTIPLIER=1.5, RIDER_MULTIPLIER=.7, RIDER_SCALE=1.2*RIDER_MULTIPLIER;
+export const CAR_MULTIPLIER=1.5, RIDER_MULTIPLIER=.84, RIDER_SCALE=1.2*RIDER_MULTIPLIER;
 export const SUV_WIDTH=34*CAR_MULTIPLIER, SUV_LENGTH=66*CAR_MULTIPLIER;
 const CAR_HALF_WIDTH=36,CAR_HALF_DEPTH=44;
 const isSwanga=(h:Hazard)=>h.art?.startsWith("swanga-")??false;

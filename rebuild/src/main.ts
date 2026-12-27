@@ -721,7 +721,7 @@ class RouteScene extends Phaser.Scene {
     if (sim.mode==="playing" && sim.speedFactor>1.04 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const strength=Math.min(1,(sim.speedFactor-1)/(BOOST_FACTOR-1));
       this.paceFX.lineStyle(2,0xf4d48a,.35+strength*.35);
-      for(const offset of [-13,13]){
+      for(const offset of [-16,16]){
         this.paceFX.lineBetween(sim.x+offset,PLAYER_Y+7,sim.x+offset,PLAYER_Y+16+strength*16);
       }
     }
@@ -734,10 +734,10 @@ class RouteScene extends Phaser.Scene {
     if(waiting){
       const x=Math.round(sim.x),y=PLAYER_Y;
       // The stationary bike uses the straight pose; one blue-trousered leg rests on the ground.
-      this.plantedFoot.lineStyle(4,0x1a2936).lineBetween(x+3,y-12,x+8,y-8).lineBetween(x+8,y-8,x+8,y-1);
-      this.plantedFoot.lineStyle(2,0x779ba9).lineBetween(x+3,y-12,x+8,y-8).lineBetween(x+8,y-8,x+8,y-1);
-      this.plantedFoot.fillStyle(0x172735).fillRect(x+7,y-2,6,4);
-      this.plantedFoot.fillStyle(0xe9e1cf).fillRect(x+8,y-2,5,3);
+      this.plantedFoot.lineStyle(5,0x1a2936).lineBetween(x+4,y-14,x+10,y-10).lineBetween(x+10,y-10,x+10,y-1);
+      this.plantedFoot.lineStyle(2,0x779ba9).lineBetween(x+4,y-14,x+10,y-10).lineBetween(x+10,y-10,x+10,y-1);
+      this.plantedFoot.fillStyle(0x172735).fillRect(x+9,y-2,7,5);
+      this.plantedFoot.fillStyle(0xe9e1cf).fillRect(x+10,y-2,6,4);
     }
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
