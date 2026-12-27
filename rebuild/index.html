@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <title>Papergirl 2026 — Houston Morning Route</title>
+  </head>
+  <body>
+    <div class="shell">
+      <header>
+        <div class="brand">
+          <span class="logo">✦</span
+          ><span>PAPERGIRL<span class="year"> 2026</span></span>
+        </div>
+        <span class="edition">HOUSTON EDITION / 01</span>
+      </header>
+      <main>
+        <div id="hud" class="hud" aria-live="off">
+          <div><span>DELIVERED</span><b id="delivered">00 / 12</b></div>
+          <div><span>PAPERS</span><b id="papers">16</b></div>
+          <div><span>TIME LEFT</span><b id="time">1:30</b></div>
+          <div><span>BIKE</span><b id="lives">♥ ♥ ♥</b></div>
+          <button id="pause" type="button" aria-label="Pause game" disabled>
+            Ⅱ
+          </button>
+        </div>
+        <div class="stage">
+          <div id="game"></div>
+          <div id="overlay" class="overlay">
+            <div class="panel" id="panel">
+              <div class="eyebrow">FIRST EDITION • 6:00 AM</div>
+              <h1>THE MORNING<br />ROUTE</h1>
+              <p>
+                Ride through Houston. Deliver papers to subscribers, dodge
+                hazards, and get through the neighborhood safely.
+              </p>
+              <p class="small">
+                A community delivery story under pressure from ICE. Deliver all
+                12 papers before the route ends.
+              </p>
+              <button id="start" type="button">
+                START ROUTE <span>▶</span></button
+              ><small>← → or A/D · SPACE throw · ↑ jump · P pause</small>
+            </div>
+          </div>
+          <div
+            id="notice"
+            class="notice"
+            role="status"
+            aria-live="polite"
+          ></div>
+        </div>
+        <div class="controls" aria-label="Bike controls">
+          <div class="control-group">
+            <button data-control="left" aria-label="Steer left">
+              ◀ <small>LEFT</small></button
+            ><button data-control="right" aria-label="Steer right">
+              ▶ <small>RIGHT</small>
+            </button>
+          </div>
+          <div class="control-group">
+            <button data-control="jump" aria-label="Jump">
+              ▲ <small>JUMP</small></button
+            ><button data-control="throw" aria-label="Throw newspaper">
+              ▱ <small>THROW</small>
+            </button>
+          </div>
+        </div>
+        <div class="footer">
+          <span>HOUSTON • MORNING RUN</span><span id="best">BEST: —</span>
+        </div>
+        <p class="hint" id="hint">
+          Move into the highlighted delivery lane. Throw when the mailbox lights
+          up.
+        </p>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

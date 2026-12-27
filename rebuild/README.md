@@ -1,0 +1,33 @@
+# Papergirl 2026 — Houston Morning Route
+
+A browser-first vertical slice of the original community newspaper delivery game. The original root PHP/Canvas prototype is unchanged. This new game is isolated under `rebuild/` and is intentionally single-route, client-only, and offline-friendly after loading its static assets.
+
+## Try locally
+
+Use Node 22.12+ (tested with Node 24) and npm:
+
+```sh
+cd rebuild
+npm ci
+npm run dev -- --host 127.0.0.1
+```
+
+Open the local URL printed by Vite. `npm test` runs deterministic gameplay regression tests; `npm run build` runs TypeScript checking and produces static output in `dist/`. `npm run preview -- --host 127.0.0.1` previews the production build. No PHP, database, external font, or API is required. The game saves only a best score in localStorage. The build is not a production deployment.
+
+## Play
+
+- Arrow Left/Right or A/D: steer. Space: throw. Up: jump. P/Escape: pause. Enter: start. Touch: four direct controls and a pause button. The timer freezes when the tab is hidden or loses focus.
+- Ride one authored 90-second route with twelve delivery opportunities and a hazard-free first three deliveries. Enter the marked shoulder-side lane, then throw once the subscriber window appears. Timing is deliberately generous. Cars require steering; low obstacles can be jumped. Collect bundles near the center.
+- 8 deliveries = bronze, 10 = silver, all 12 = gold, provided the route is completed with the bike intact. A miss costs a paper if thrown early, but does not cost a life or time. Three crashes end the route.
+
+## Architecture
+
+- **Phaser 3.90, TypeScript 5.9, Vite 7.2** (pinned lockfile).
+- `src/route.ts`: deterministic authored data for Houston. Add future locations as separate route data after acceptance.
+- `src/sim.ts`: framework-independent fixed-step game rules, explicitly testable without a browser.
+- `src/main.ts`: Phaser scene, keyboard/touch input, camera, responsive UI, local scoring, presentation feedback.
+- `public/art/`: original limited-palette sprite art created for this rebuild, reproducible through `tools/make_art.py` (Python with Pillow). No original game's visual/audio material was required. Audio is intentionally not implemented in this first playability slice.
+
+## Scope and limitations
+
+A first playable route, not a full production game. No shared leaderboard (the legacy PHP file endpoint accepted arbitrary client scores and mutable local JSON, so it is not carried over), no additional cities, no remote account system, no gamepad mapping yet. The next iteration should be guided by player testing and accessibility/compatibility review, not simply add content. Preserve original community-delivery theme while keeping the mechanics approachable.
