@@ -87,16 +87,17 @@ export class Simulation {
     this.warningX=this.x<320?395:245;
     if(this.storyWarning)this.signals.push({kind:"story",text:this.storyWarning==="horn"?"SUV HORN!":this.storyWarning==="lights"?"SUV LIGHTS!":"SUV APPROACHING"});
   }
+  private beginStoryStop(){
+    const pose=this.storyPose();
+    this.stopFrom=pose.visible?{x:pose.x,y:pose.y}:{x:this.x<320?395:245,y:PLAYER_Y+180};
+    this.storyFired.add(10);this.storyQueue=[];this.storyWarning=null;this.storyStageElapsed=0;
+    this.mode="story-stop";this.speedFactor=1;this.jump=0;this.signals.push({kind:"story",text:"ROADSIDE STOP"});
+  }
   private checkStory(){
     if(this.edition!==1)return;
     const count=this.delivered.size;
     if(this.storyFired.has(count))return;
-    if(count===10){
-      const pose=this.storyPose();
-      this.stopFrom=pose.visible?{x:pose.x,y:pose.y}:{x:this.x<320?395:245,y:PLAYER_Y+180};
-      this.storyFired.add(count);this.storyQueue=[];this.storyWarning=null;this.storyStageElapsed=0;
-      this.mode="story-stop";this.speedFactor=1;this.jump=0;this.signals.push({kind:"story",text:"ROADSIDE STOP"});return;
-    }
+    if(count===10){this.beginStoryStop();return;}
     const cue=({3:"pace",5:"horn",8:"lights"} as const)[count as 3|5|8];
     if(cue){this.storyFired.add(count);this.storyQueue.push(cue);if(!this.storyWarning)this.beginWarning();}
   }
@@ -357,7 +358,10 @@ export class Simulation {
         this.signals.push({ kind: "bundle", text: "+3 PAPERS" });
       }
     }
-    if (this.time >= HOUSTON_ROUTE.duration) this.completeEdition();
+    if (this.time >= HOUSTON_ROUTE.duration) {
+      if (this.edition===1) this.beginStoryStop();
+      else this.completeEdition();
+    }
   }
   rating() { return this.mode==="edition"?this.lastEditionRating:this.routeRating(); }
   private routeRating() {

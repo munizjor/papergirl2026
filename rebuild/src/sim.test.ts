@@ -233,7 +233,7 @@ test("real steering can complete first ten deliveries while alternating boost an
 test("editions carry scores and lives, refill route and shuffle every complete 15-kind cycle",()=>{
  const s=new Simulation(()=>.42);s.start();const seen=[];
  for(let i=1;i<=31;i++){
-  assert.equal(s.edition,i);seen.push(s.editionHazard.kind);s.time=89.99;s.lives=2;s.papers=0;s.score+=100;s.delivered.add("house-1");s.totalDelivered++;s.tick(STEP,idle);assert.equal(s.mode,"edition");s.tick(2.5,idle);
+  assert.equal(s.edition,i);seen.push(s.editionHazard.kind);s.time=89.99;s.lives=2;s.papers=0;s.score+=100;s.delivered.add("house-1");s.totalDelivered++;s.tick(STEP,idle);if(i===1){s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}assert.equal(s.mode,"edition");s.tick(2.5,idle);
   assert.equal(s.mode,"playing");assert.equal(s.lives,2);assert.equal(s.papers,16);assert.equal(s.delivered.size,0);assert.equal(s.score,100*i);assert.equal(s.totalDelivered,i);
  }
  assert.deepEqual(seen.slice(0,15),[...EDITION_HAZARDS]);assert.equal(new Set(seen.slice(15,30)).size,15);assert.notEqual(seen[14],seen[15]);assert.notEqual(seen[29],seen[30]);
@@ -245,7 +245,7 @@ test("each edition hazard has advance warning, moves, can collide and can be dod
   const h=s.editionHazard,p=editionHazardPose(h,h.at);assert.ok(editionHazardPose(h,h.warningAt).warning);assert.notDeepEqual(editionHazardPose(h,h.at-.4),p);assert.ok(p.visible);
   s.time=h.at-STEP;s.x=p.x;s.lives=3;s.invuln=0;s.tick(STEP,idle);assert.ok(s.hit.has("edition-hazard"),h.kind);assert.equal(s.lives,2,h.kind);
   s.time=h.at-STEP;s.x=p.x<320?395:245;s.hit.delete("edition-hazard");s.invuln=0;s.tick(STEP,idle);assert.equal(s.lives,2, "dodge "+h.kind);
-  s.time=89.99;s.x=320;s.tick(STEP,idle);s.tick(2.5,idle);
+  s.time=89.99;s.x=320;s.tick(STEP,idle);if(i===0){s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}s.tick(2.5,idle);assert.equal(s.edition,i+2);
  }
 });
 test("zero lives ends run rather than starting next edition",()=>{
@@ -303,8 +303,22 @@ test("overlapping warnings play in order, one SUV, without duplicate delivery cu
  assert.deepEqual(s.signals.filter(e=>e.kind==="story").map(e=>e.text),["SUV APPROACHING","SUV HORN!","SUV LIGHTS!"]);
  assert.equal(s.lives,3);
 });
-test("missing the scripted threshold uses existing timer continuation and zero lives still ends",()=>{
- const s=new Simulation();s.start();s.time=89.99;s.tick(STEP,idle);
- assert.equal(s.mode,"edition");assert.equal(s.edition,2);assert.equal(s.storyPose().visible,false);
- s.start();s.time=s.editionHazard.at-STEP;s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
+test("Edition 1 route expiration plays the whole story even with zero or fewer than ten deliveries",()=>{
+ for(const count of [0,7,9]){
+  const s=new Simulation();s.start(99);s.lives=85;
+  for(const t of HOUSTON_ROUTE.subscribers.slice(0,count))s.delivered.add(t.id);
+  s.totalDelivered=count;s.score=count*100;s.time=89.99;s.tick(STEP,idle);
+  assert.equal(s.mode,"story-stop");assert.equal(s.edition,1);assert.ok(s.storyPose().visible);
+  const {time,lives,papers,x,score}=s;
+  s.tick(1.5,{...idle,throw:true,right:true,forward:true,jump:true});
+  assert.equal(s.mode,"story-arrest");assert.deepEqual([s.time,s.lives,s.papers,s.x,s.score],[time,lives,papers,x,score]);
+  s.tick(4,idle);assert.equal(s.mode,"story-arrival");
+  s.tick(5,idle);assert.equal(s.mode,"edition");assert.equal(s.edition,2);
+  assert.equal(s.lastEditionDelivered,count);assert.equal(s.score,score);assert.equal(s.lives,lives);
+  s.tick(2.5,idle);s.time=89.99;s.tick(STEP,idle);
+  assert.equal(s.mode,"edition");assert.equal(s.edition,3);assert.equal(s.storyPose().visible,false);
+ }
+});
+test("losing the final life before the first route ends still ends the run",()=>{
+ const s=new Simulation();s.start();s.time=s.editionHazard.at-STEP;s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
 });
