@@ -92,3 +92,8 @@ test("DeLorean is a recurring ordinary traffic vehicle on every route",()=>{
  assert.ok(cars.some(h=>h.direction==="same"));assert.ok(cars.some(h=>h.direction==="oncoming"));
  assert.ok(cars.some(h=>h.movement==="cross"));assert.ok(cars.some(h=>h.movement==="turn"));
 });
+
+test("the Houston route has no trash-can obstacles while other street hazards remain",()=>{
+ assert.ok(!HOUSTON_ROUTE.hazards.some(h=>h.kind==="trash"));
+ for(const kind of ["car","dog","cat","mailbox","tree"])assert.ok(HOUSTON_ROUTE.hazards.some(h=>h.kind===kind),kind);
+});

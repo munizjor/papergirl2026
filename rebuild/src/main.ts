@@ -772,7 +772,7 @@ class RouteScene extends Phaser.Scene {
       hint.textContent =
         sim.time < 18
           ? "Hold FORWARD to pedal faster. Ride to the gold subscriber marker, release to coast, then throw."
-          : "Jump before reaching a car or bin; steer around buildings. Hold FORWARD to speed up, release near deliveries.";
+          : "Jump before reaching a car; steer around buildings and animals. Hold FORWARD to speed up, release near deliveries.";
     }
   }
 }
