@@ -373,9 +373,45 @@ header { flex:0 0 auto; min-width:0; }
 .story-actions {display:flex; gap:12px; width:min(100%, 460px);}
 .story-actions button {min-width:0; margin:0; font-size:clamp(10px,3vw,14px);}
 .story-actions .secondary {flex:0 1 42%;}
-.year-shine {position:absolute; left:62%; top:26.8%; width:34%; height:11.8%; overflow:hidden; pointer-events:none; mix-blend-mode:screen;}
-.year-shine::after {content:"";position:absolute;inset:0;width:14%;background:linear-gradient(100deg,transparent,#fff8,transparent); animation:year-sweep 4s steps(10,end) infinite;}
-@keyframes year-sweep {0%,75%{transform:translateX(-110%);opacity:0} 80%{opacity:.32} 98%{opacity:.32} 100%{transform:translateX(820%);opacity:0}}
+/* Animate the supplied lettering without replacing or shifting the title art.
+   The vector mask follows only the white glyph faces (1200 × 800 artwork). */
+.year-shine {
+  position:absolute;left:62%;top:26.5%;width:34%;height:13%;
+  overflow:hidden;pointer-events:none;
+  mask-image:url("data:image/svg+xml,%3Csvg%20xmlns=%22http://www.w3.org/2000/svg%22%20viewBox=%220%200%20204%2052%22%3E%3Cpath%20fill=%22white%22%20d=%22M117%204h2v1h-2zM194%204h2v1h-2zM11%205h29v1h-29zM68%205h18v1h-18zM115%205h22v1h-22zM162%205h35v1h-35zM10%206h30v1h-30zM68%206h18v1h-18zM115%206h23v1h-23zM162%206h35v1h-35zM10%207h30v1h-30zM68%207h18v1h-18zM115%207h23v1h-23zM162%207h35v1h-35zM10%208h30v1h-30zM68%208h18v1h-18zM115%208h22v1h-22zM162%208h35v1h-35zM11%209h29v1h-29zM69%209h1v1h-1zM80%209h5v1h-5zM109%2010h10v1h-10zM165%2010h1v1h-1zM4%2011h12v1h-12zM35%2011h11v1h-11zM62%2011h6v1h-6zM81%2011h11v1h-11zM108%2011h12v1h-12zM132%2011h12v1h-12zM155%2011h13v1h-13zM4%2012h12v1h-12zM34%2012h13v1h-13zM62%2012h6v1h-6zM80%2012h13v1h-13zM108%2012h12v1h-12zM131%2012h13v1h-13zM155%2012h13v1h-13zM4%2013h12v1h-12zM34%2013h13v1h-13zM62%2013h6v1h-6zM80%2013h13v1h-13zM108%2013h12v1h-12zM131%2013h13v1h-13zM155%2013h13v1h-13zM4%2014h12v1h-12zM34%2014h13v1h-13zM62%2014h6v1h-6zM80%2014h13v1h-13zM108%2014h12v1h-12zM131%2014h13v1h-13zM155%2014h13v1h-13zM4%2015h11v1h-11zM35%2015h11v1h-11zM62%2015h6v1h-6zM81%2015h11v1h-11zM138%2016h4v1h-4zM156%2016h11v1h-11zM29%2017h18v1h-18zM56%2017h12v1h-12zM87%2017h12v1h-12zM131%2017h13v1h-13zM155%2017h13v1h-13zM28%2018h19v1h-19zM55%2018h13v1h-13zM86%2018h13v1h-13zM131%2018h14v1h-14zM155%2018h13v1h-13zM28%2019h19v1h-19zM55%2019h13v1h-13zM86%2019h13v1h-13zM131%2019h14v1h-14zM155%2019h13v1h-13zM28%2020h19v1h-19zM55%2020h13v1h-13zM86%2020h13v1h-13zM132%2020h12v1h-12zM155%2020h13v1h-13zM29%2021h17v1h-17zM56%2021h12v1h-12zM87%2021h12v1h-12zM132%2022h2v1h-2zM16%2023h24v1h-24zM56%2023h12v1h-12zM87%2023h12v1h-12zM124%2023h16v1h-16zM155%2023h36v1h-36zM16%2024h25v1h-25zM55%2024h13v1h-13zM87%2024h12v1h-12zM124%2024h16v1h-16zM155%2024h36v1h-36zM16%2025h25v1h-25zM55%2025h13v1h-13zM86%2025h13v1h-13zM124%2025h16v1h-16zM155%2025h36v1h-36zM16%2026h25v1h-25zM55%2026h13v1h-13zM86%2026h13v1h-13zM124%2026h16v1h-16zM155%2026h36v1h-36zM16%2027h24v1h-24zM56%2027h12v1h-12zM87%2027h12v1h-12zM125%2027h4v1h-4zM156%2027h13v1h-13zM185%2027h4v1h-4zM11%2029h23v1h-23zM56%2029h12v1h-12zM87%2029h12v1h-12zM116%2029h18v1h-18zM156%2029h12v1h-12zM185%2029h12v1h-12zM10%2030h24v1h-24zM55%2030h13v1h-13zM86%2030h13v1h-13zM116%2030h18v1h-18zM155%2030h13v1h-13zM185%2030h12v1h-12zM10%2031h24v1h-24zM55%2031h13v1h-13zM86%2031h13v1h-13zM116%2031h18v1h-18zM155%2031h13v1h-13zM184%2031h13v1h-13zM10%2032h24v1h-24zM55%2032h13v1h-13zM86%2032h13v1h-13zM116%2032h18v1h-18zM155%2032h13v1h-13zM184%2032h13v1h-13zM10%2033h24v1h-24zM55%2033h13v1h-13zM87%2033h12v1h-12zM117%2033h16v1h-16zM155%2033h13v1h-13zM185%2033h12v1h-12zM5%2035h16v1h-16zM109%2035h17v1h-17zM156%2035h11v1h-11zM4%2036h18v1h-18zM62%2036h12v1h-12zM87%2036h5v1h-5zM109%2036h17v1h-17zM155%2036h13v1h-13zM185%2036h12v1h-12zM4%2037h18v1h-18zM62%2037h12v1h-12zM86%2037h7v1h-7zM109%2037h17v1h-17zM155%2037h13v1h-13zM185%2037h12v1h-12zM4%2038h18v1h-18zM62%2038h12v1h-12zM86%2038h7v1h-7zM109%2038h17v1h-17zM155%2038h13v1h-13zM185%2038h12v1h-12zM4%2039h18v1h-18zM62%2039h12v1h-12zM86%2039h7v1h-7zM109%2039h17v1h-17zM155%2039h13v1h-13zM185%2039h12v1h-12zM106%2041h42v1h-42zM4%2042h44v1h-44zM68%2042h18v1h-18zM105%2042h44v1h-44zM162%2042h28v1h-28zM4%2043h44v1h-44zM68%2043h18v1h-18zM105%2043h44v1h-44zM162%2043h29v1h-29zM4%2044h44v1h-44zM68%2044h18v1h-18zM105%2044h44v1h-44zM162%2044h29v1h-29zM4%2045h44v1h-44zM68%2045h18v1h-18zM105%2045h44v1h-44zM162%2045h29v1h-29zM6%2046h41v1h-41zM71%2046h3v1h-3zM79%2046h5v1h-5zM162%2046h28v1h-28z%22/%3E%3C/svg%3E");
+  mask-size:100% 100%;mask-repeat:no-repeat;
+}
+.year-shine::before,.year-shine::after {content:"";position:absolute;inset:0;}
+.year-shine::before {
+  background:linear-gradient(155deg,#fff7b0 0%,#ffc54f 42%,#fff 70%,#ffe9a3 100%);
+  animation:year-impact 3.8s ease-in-out infinite;
+}
+.year-shine::after {
+  width:42%;background:linear-gradient(105deg,transparent 8%,#ffd366 33%,#fff 50%,#ffe9ab 67%,transparent 94%);
+  animation:year-sweep 3.8s ease-in-out infinite;
+}
+@keyframes year-impact {
+  0%,100%{opacity:0} 12%{opacity:.78} 25%{opacity:.64} 43%{opacity:.22} 60%,93%{opacity:0}
+}
+@keyframes year-sweep {
+  0%,10%{transform:translateX(-110%);opacity:0}
+  20%{opacity:.95} 54%{transform:translateX(350%);opacity:.85}
+  60%,100%{transform:translateX(350%);opacity:0}
+}
+.title-frame::before,.title-frame::after {
+  content:"";position:absolute;width:5%;aspect-ratio:1;pointer-events:none;
+  background:radial-gradient(circle at 50% 50%,#fff 0 35%,#ffe69b 49%,#ffc251 77%,transparent 100%);
+  clip-path:polygon(50% 0,56% 39%,100% 50%,56% 61%,50% 100%,44% 61%,0 50%,44% 39%);
+  z-index:2;opacity:0;animation:year-sparkle 3.8s ease-in-out infinite;
+}
+.title-frame::before {left:61%;top:25%;animation-delay:.12s;}
+.title-frame::after {right:3%;top:35%;animation-delay:.62s;}
+@keyframes year-sparkle {
+  0%,100%{transform:scale(.2) rotate(0deg);opacity:0}
+  18%{transform:scale(1.25) rotate(12deg);opacity:1}
+  33%{transform:scale(.5) rotate(25deg);opacity:.4}
+  48%,92%{transform:scale(.2) rotate(35deg);opacity:0}
+}
 .cutscene-frame {aspect-ratio:16/9;width:min(100%,calc((100dvh - 164px)*1.7777));}
 .scene-caption {font-weight:900;color:var(--yellow);letter-spacing:2px;font-size:clamp(10px,2.5vw,16px);text-align:center;}
 .roof-light {position:absolute;top:15.2%;height:4%;width:10.5%; opacity:.3; mix-blend-mode:screen; animation:roof-pulse 2s steps(2,end) infinite;}
@@ -391,7 +427,7 @@ header { flex:0 0 auto; min-width:0; }
 .tear {position:absolute;left:51.6%;top:68%;width:.6%;height:1.5%;background:#a3cce1;animation:tear-fall 1.8s steps(5,end) infinite;opacity:0;}
 @keyframes tear-fall {0%,16%,100%{transform:translate(0);opacity:0}25%{opacity:.75}75%{transform:translate(.5em,1em);opacity:.55}90%{opacity:0}}
 @media(orientation:landscape) and (max-height:500px){.story-panel{gap:4px}.story-frame {width:min(100%,calc((100dvh - 170px) * 1.5));}.cutscene-frame{width:min(100%,calc((100dvh - 132px)*1.7777));}}
-@media(prefers-reduced-motion:reduce){.year-shine,.roof-light,.loose-paper,.flag-ripple,.tear{display:none!important}}
+@media(prefers-reduced-motion:reduce){.year-shine,.title-frame::before,.title-frame::after,.roof-light,.loose-paper,.flag-ripple,.tear{display:none!important}}
 /* Animate localized pixels from the supplied stills, keeping the camera static. */
 .roof-light {top:15%;height:5%;}
 .roof-light.blue {left:74%;width:12%;}
