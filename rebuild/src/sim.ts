@@ -1,5 +1,6 @@
 import { trafficPose, carOverlapsRider } from "./traffic.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, type EditionHazardKind } from "./route.ts";
+import { TRAIN_STOP_LEAD, trainConsist, trainPoses, trainCleared, type FreightKind } from "./train.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, type EditionHazardKind } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
@@ -68,9 +69,19 @@ export class Simulation {
   private storyFired=new Set<number>();
   private order:EditionHazardKind[]=[...EDITION_HAZARDS];
   private rng:()=>number;
+  private railCars:FreightKind[]=[];
+  private railElapsed=0;
+  private railDone=false;
+  railWaiting=false;
   constructor(rng:()=>number=Math.random){this.rng=rng;}
   get editionHazard(){return createEditionHazard(this.order[(this.edition-1)%EDITION_HAZARDS.length]);}
-  editionPose(){return editionHazardPose(this.editionHazard,this.time);}
+  trainPoses(){return this.railWaiting?trainPoses(this.railCars,this.railElapsed,railroadCrossingY(this.editionHazard,this.time)):[];}
+  editionPose(){
+    const h=this.editionHazard,pose=editionHazardPose(h,this.time);
+    if(h.kind!=="train")return pose;
+    const engine=this.trainPoses()[0];
+    return {...pose,x:engine?.x??pose.x,y:engine?.y??pose.y,visible:!!engine,warning:!this.railDone&&this.time>=h.warningAt};
+  }
   start(startingLives=3) {
     this.edition=1;this.completedEditions=0;this.totalDelivered=0;this.lastEditionDelivered=0;this.lastEditionRating="TRY AGAIN";this.editionCountdown=0;
     this.order=[...EDITION_HAZARDS];
@@ -100,7 +111,7 @@ export class Simulation {
         const hd=Math.abs(Math.sin(a))*(p.halfWidth??29)+Math.abs(Math.cos(a))*(p.halfDepth??32)+33;
         if(Math.abs(p.x-320)<hw&&Math.abs(p.y-y)<hd+15)y=p.y+hd+15;
       }
-      const h=this.editionHazard,p=editionHazardPose(h,this.time);
+      const h=this.editionHazard,p=this.editionPose();
       if(p.visible&&Math.abs(p.x-320)<h.halfWidth+24&&Math.abs(p.y-y)<h.halfDepth+48)y=p.y+h.halfDepth+48;
     }
     return {stage,x:320,y,velocity:0};
@@ -138,7 +149,7 @@ export class Simulation {
         min=Math.min(min,Math.max(Math.abs(p.x-v.x)-hw,Math.abs(p.y-y)-hd));
       }
       const special=this.editionHazard,sp=editionHazardPose(special,t);
-      if(sp.visible)min=Math.min(min,Math.max(Math.abs(sp.x-v.x)-special.halfWidth-24,Math.abs(sp.y-y)-special.halfDepth-33));
+      if(special.kind!=="train"&&sp.visible)min=Math.min(min,Math.max(Math.abs(sp.x-v.x)-special.halfWidth-24,Math.abs(sp.y-y)-special.halfDepth-33));
       return min;
     };
     const projectedY=(candidate:number,seconds:number)=>{
@@ -196,6 +207,8 @@ export class Simulation {
   private resetRoute() {
     this.warning=null;this.convoy=[];this.finalRequested=false;this.formationHold=0;this.warningHold=0;this.storyQueue=[];this.storyStageElapsed=0;this.storyFired.clear();
     this.mode = "playing";
+    this.railWaiting=false;this.railDone=false;this.railElapsed=0;
+    this.railCars=this.editionHazard.kind==="train"?trainConsist(this.rng):[];
     this.time = 0;
     this.speedFactor=1;
     this.x = 320;
@@ -305,12 +318,27 @@ export class Simulation {
     }
   }
   private stepTick(dt: number, input: Input) {
+    if(this.railWaiting){
+      this.elapsedReal+=dt;this.railElapsed+=dt;
+      if(trainCleared(this.railCars,this.railElapsed)){
+        this.railWaiting=false;this.railDone=true;this.speedFactor=1;
+        this.signals.push({kind:"story",text:"TRACKS CLEAR! KEEP RIDING"});
+      }
+      return;
+    }
     const target=input.forward?BOOST_FACTOR:1;
     const rate=input.forward?1.05:1.55;
     const previous=this.speedFactor;
     this.speedFactor=target>previous?Math.min(target,previous+rate*dt):Math.max(target,previous-rate*dt);
     this.elapsedReal+=dt;
-    this.time = Math.min(HOUSTON_ROUTE.duration, this.time + dt*(previous+this.speedFactor)*.5);
+    const nextTime=Math.min(HOUSTON_ROUTE.duration,this.time+dt*(previous+this.speedFactor)*.5);
+    const specialHazard=this.editionHazard,stopAt=specialHazard.at-TRAIN_STOP_LEAD;
+    if(specialHazard.kind==="train"&&!this.railDone&&this.time<stopAt&&nextTime>=stopAt){
+      this.time=stopAt;this.railWaiting=true;this.railElapsed=0;this.speedFactor=0;this.jump=0;
+      this.signals.push({kind:"story",text:"TRAIN CROSSING — WAIT"});
+      return;
+    }
+    this.time=nextTime;
     this.invuln = Math.max(0, this.invuln - dt);
     this.reload = Math.max(0, this.reload - dt);
     this.jump = Math.max(0, this.jump - dt);
@@ -405,7 +433,7 @@ export class Simulation {
       }
     }
     const special=this.editionHazard, pose=this.editionPose(), id="edition-hazard";
-    if(pose.visible&&!this.hit.has(id)&&!this.clearedCars.has(id)&&
+    if(special.kind!=="train"&&pose.visible&&!this.hit.has(id)&&!this.clearedCars.has(id)&&
        Math.abs(this.x-pose.x)<special.halfWidth+10&&
        Math.abs(PLAYER_Y-pose.y)<special.halfDepth+10){
       if(this.jumpHeight()>=special.clearance){

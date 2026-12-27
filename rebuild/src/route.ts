@@ -145,7 +145,7 @@ export const EDITION_HAZARDS = ["train","gullwing","semi","ufo","birds","plane",
 export type EditionHazardKind = typeof EDITION_HAZARDS[number];
 export type EditionHazard = {kind:EditionHazardKind;name:string;at:number;warningAt:number;halfWidth:number;halfDepth:number;clearance:number};
 const SPECIAL:Record<EditionHazardKind,[string,number,number,number]> = {
- gullwing:["SILVER GULLWING",22,27,31], train:["TRAIN CROSSING",60,15,Infinity], semi:["SEMI TRUCK",24,42,Infinity],
+ gullwing:["SILVER GULLWING",22,27,31], train:["TRAIN CROSSING",96,24,Infinity], semi:["SEMI TRUCK",24,42,Infinity],
  ufo:["LOW-FLYING UFO",33,20,Infinity], birds:["LOW SWOOPING BIRDS",27,13,Infinity], plane:["LOW-FLYING PLANE",39,14,Infinity],
  helicopter:["LOW HELICOPTER",36,24,Infinity], bus:["CITY BUS",26,34,Infinity], tractor:["TRACTOR",25,28,Infinity],
  ambulance:["AMBULANCE",23,29,31], motorcycle:["MOTORCYCLE",13,23,22], "parade-float":["PARADE FLOAT",30,33,Infinity],

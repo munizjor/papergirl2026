@@ -256,17 +256,22 @@ test("editions carry scores and lives, refill route and shuffle every complete 1
  assert.deepEqual(seen.slice(0,15),[...EDITION_HAZARDS]);assert.equal(new Set(seen.slice(15,30)).size,15);assert.notEqual(seen[14],seen[15]);assert.notEqual(seen[29],seen[30]);
  s.start();assert.equal(s.edition,1);assert.equal(s.totalDelivered,0);assert.equal(s.score,0);assert.equal(s.lives,3);
 });
-test("each edition hazard has advance warning, moves, can collide and can be dodged",()=>{
+test("each surprise has advance warning; non-train hazards can collide and can be dodged",()=>{
  const s=new Simulation(()=>.42);s.start();
  for(let i=0;i<15;i++){
   const h=s.editionHazard,p=editionHazardPose(h,h.at);assert.ok(editionHazardPose(h,h.warningAt).warning);assert.notDeepEqual(editionHazardPose(h,h.at-.4),p);assert.ok(p.visible);
-  s.time=h.at-STEP;s.x=p.x;s.lives=3;s.invuln=0;s.tick(STEP,idle);assert.ok(s.hit.has("edition-hazard"),h.kind);assert.equal(s.lives,2,h.kind);
-  s.time=h.at-STEP;s.x=p.x<320?395:245;s.hit.delete("edition-hazard");s.invuln=0;s.tick(STEP,idle);assert.equal(s.lives,2, "dodge "+h.kind);
+  if(h.kind==="train"){
+   s.time=h.at-1.2;s.x=320;s.lives=3;s.tick(.3,idle);assert.ok(s.railWaiting);assert.equal(s.lives,3);
+   while(s.railWaiting)s.tick(.1,idle);
+  }else{
+   s.time=h.at-STEP;s.x=p.x;s.lives=3;s.invuln=0;s.tick(STEP,idle);assert.ok(s.hit.has("edition-hazard"),h.kind);assert.equal(s.lives,2,h.kind);
+   s.time=h.at-STEP;s.x=p.x<320?395:245;s.hit.delete("edition-hazard");s.invuln=0;s.tick(STEP,idle);assert.equal(s.lives,2, "dodge "+h.kind);
+  }
   s.time=89.99;s.x=320;s.tick(STEP,idle);if(i===0){waitStoryStop(s);s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);}s.tick(2.5,idle);assert.equal(s.edition,i+2);
  }
 });
 test("zero lives ends run rather than starting next edition",()=>{
- const s=new Simulation();s.start();s.lives=1;s.time=s.editionHazard.at-STEP;s.x=editionHazardPose(s.editionHazard,s.editionHazard.at).x;s.tick(STEP,idle);assert.equal(s.mode,"results");assert.equal(s.lives,0);assert.equal(s.edition,1);
+ const s=new Simulation();s.start();s.lives=1;s.time=HOUSTON_ROUTE.hazards[0].at-STEP;s.x=s.hazardBaseX(HOUSTON_ROUTE.hazards[0]);s.tick(STEP,idle);assert.equal(s.mode,"results");assert.equal(s.lives,0);assert.equal(s.edition,1);
 });
 
 test("31 successive editions remain fully playable with no teleport, including every unique hazard",()=>{
@@ -337,7 +342,7 @@ test("Edition 1 route expiration plays the whole story even with zero or fewer t
  }
 });
 test("losing the final life before the first route ends still ends the run",()=>{
- const s=new Simulation();s.start();s.time=s.editionHazard.at-STEP;s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
+ const s=new Simulation();s.start();s.time=HOUSTON_ROUTE.hazards[0].at-STEP;s.x=s.hazardBaseX(HOUSTON_ROUTE.hazards[0]);s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
 });
 
 test("final encounter keeps steering and clock active until two SUVs reach the stop formation",()=>{

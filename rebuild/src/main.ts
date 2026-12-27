@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import "./styles.css";
 import { TitleAudio, type MusicCue } from "./title-audio.ts";
-import { drawRailroad } from "./railroad.ts";
+import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
@@ -88,7 +88,7 @@ function hud() {
   const speed=sim.mode === "title" ? 1 : sim.speedFactor;
   text("pace", `PACE: ${Math.round(speed*100)}%`);
   get("pace").classList.toggle("boosted",speed>1.03);
-  controlPanel.inert = sim.mode !== "playing";
+  controlPanel.inert = sim.mode !== "playing" || sim.railWaiting;
   pause.disabled = sim.mode !== "playing" && sim.mode !== "paused";
   pause.textContent = sim.mode === "paused" ? "▶" : "Ⅱ";
   pause.setAttribute(
@@ -256,6 +256,9 @@ class RouteScene extends Phaser.Scene {
   private lots!: Phaser.GameObjects.Graphics;
   private junctionMarkings!: Phaser.GameObjects.Graphics;
   private railroad!: Phaser.GameObjects.Graphics;
+  private freight!: Phaser.GameObjects.Graphics;
+  private plantedFoot!: Phaser.GameObjects.Graphics;
+  private lastRailWaiting=false;
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
   private scenery: { sprite: Phaser.GameObjects.Image; at: number; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
@@ -440,6 +443,7 @@ class RouteScene extends Phaser.Scene {
     this.storyLights = this.add.graphics().setDepth(6.7);
     this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
+    this.freight=this.add.graphics().setDepth(5.4);
     this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"9px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(7).setVisible(false);
     for (const _ of HOUSTON_ROUTE.bundles)
       this.bundles.push(
@@ -454,6 +458,7 @@ class RouteScene extends Phaser.Scene {
       .setOrigin(0.5, 0.96)
       .setScale(1.2)
       .setDepth(8);
+    this.plantedFoot=this.add.graphics().setDepth(8.1);
     this.paper = this.add
       .image(320, PLAYER_Y, "paper")
       .setScale(0.8)
@@ -525,6 +530,8 @@ class RouteScene extends Phaser.Scene {
       if(next!==this.musicCue){this.musicCue=next;if(next)void audio.start(next).catch(()=>{});else audio.stop();}
     }else this.musicCue=null;
     this.lastMode = sim.mode;
+    const waiting=sim.railWaiting&&sim.mode!=="title";
+    if(waiting!==this.lastRailWaiting){clearInput();this.lastRailWaiting=waiting;}
     hud();
     const viewHeight=this.scale.gameSize.height;
     const viewBottom=cameraBottom;
@@ -695,12 +702,13 @@ class RouteScene extends Phaser.Scene {
     this.special.setVisible(specialVisible).setTexture("edition-"+surprise.kind)
       .setDisplaySize(special.width,special.height).setRotation(special.angle)
       .setPosition(special.x,special.y-special.altitude);
-    this.specialShadow.setVisible(specialVisible).setPosition(special.x,special.y)
+    drawFreightCars(this.freight,waiting?sim.trainPoses():[],W);
+    this.specialShadow.setVisible(specialVisible&&surprise.kind!=="train").setPosition(special.x,special.y)
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
     const railWarning=surprise.kind==="train"&&special.warning&&sim.mode!=="title";
     this.specialWarning.setVisible(railWarning||(specialVisible&&special.warning))
-      .setFontSize(railWarning?15:9).setText(railWarning?"RAILROAD CROSSING AHEAD!":surprise.name.toUpperCase()+"!")
-      .setPosition(railWarning?W/2:Math.max(100,Math.min(W-100,special.x)),railWarning?viewTop+48:Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
+      .setFontSize(railWarning?15:9).setText(railWarning?(waiting?"TRAIN PASSING • WAIT":"RAILROAD CROSSING AHEAD!"):surprise.name.toUpperCase()+"!")
+      .setPosition(railWarning?W/2:Math.max(100,Math.min(W-100,special.x)),railWarning?viewTop+70:Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;
       this.bundles[i]
@@ -719,8 +727,17 @@ class RouteScene extends Phaser.Scene {
     this.player
       .setX(Math.round(sim.x))
       .setY(Math.round(PLAYER_Y - altitude))
-      .setTexture("tito-rider" + ((controls.active("left") ? 3 : controls.active("right") ? 6 : 0) + (Math.floor(t * 10) % 3)))
+      .setTexture(waiting?"tito-rider0":"tito-rider" + ((controls.active("left") ? 3 : controls.active("right") ? 6 : 0) + (Math.floor(t * 10) % 3)))
       .setAlpha(sim.invuln > 0 && Math.floor(t * 12) % 2 === 0 ? 0.45 : 1);
+    this.plantedFoot.clear();
+    if(waiting){
+      const x=Math.round(sim.x),y=PLAYER_Y;
+      // The stationary bike uses the straight pose; one blue-trousered leg rests on the ground.
+      this.plantedFoot.lineStyle(6,0x1a2936).lineBetween(x+4,y-17,x+12,y-11).lineBetween(x+12,y-11,x+12,y-1);
+      this.plantedFoot.lineStyle(3,0x779ba9).lineBetween(x+4,y-17,x+12,y-11).lineBetween(x+12,y-11,x+12,y-1);
+      this.plantedFoot.fillStyle(0x172735).fillRect(x+10,y-3,9,6);
+      this.plantedFoot.fillStyle(0xe9e1cf).fillRect(x+11,y-3,7,4);
+    }
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
       this.toss = Math.max(0, this.toss - dtMs / 1000);
@@ -738,6 +755,11 @@ class RouteScene extends Phaser.Scene {
         .setAngle(k * 360);
     } else this.paper.setVisible(false);
     if (sim.mode === "playing") {
+      if(waiting){
+        notice.textContent="TRAIN PASSING • WAIT";
+        hint.textContent="Wait for the last train car to clear. Your route timer is paused.";
+        return;
+      }
       if (sim.time >= this.noticeUntil) {
         const junction=HOUSTON_ROUTE.intersections.find(j=>j.at-t>0&&j.at-t<2.2);
         notice.textContent = available
