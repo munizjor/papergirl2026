@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import "./styles.css";
 import { HOUSTON_ROUTE } from "./route.ts";
-import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, type Input } from "./sim.ts";
+import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, deliveryX, DELIVERY_RANGE, isAnimal, type Input } from "./sim.ts";
 const W = 640,
   H = 420,
   sim = new Simulation();
@@ -63,7 +63,7 @@ function start() {
   overlay.classList.add("hidden");
   notice.textContent = "";
   hint.textContent =
-    "First stop: follow the gold subscriber marker. Steer to its side, then throw when it flashes.";
+    "First stop: follow the gold subscriber marker. Steer into the marked lane, then throw when it flashes.";
   hud();
 }
 function showTitle() {
@@ -187,6 +187,7 @@ class RouteScene extends Phaser.Scene {
   private walkway: Phaser.GameObjects.TileSprite[] = [];
   private stripes!: Phaser.GameObjects.Graphics;
   private marker!: Phaser.GameObjects.Graphics;
+  private paths!: Phaser.GameObjects.Graphics;
   private props: Phaser.GameObjects.Image[] = [];
   private scenery: { sprite: Phaser.GameObjects.Image; at: number }[] = [];
   private houses = new Map<
@@ -207,6 +208,8 @@ class RouteScene extends Phaser.Scene {
   private toss = 0;
   private tossSide = "left";
   private tossX = 320;
+  private tossDest = 201;
+  private tossAt: number | undefined;
   private accumulator = 0;
   private noticeUntil = 0;
   private lastMode = "title";
@@ -242,6 +245,7 @@ class RouteScene extends Phaser.Scene {
       "dog1",
       "dog2",
       "dog3",
+      "cat0", "cat1", "cat2", "cat3",
       "rider0",
       "rider1",
       "rider2",
@@ -253,13 +257,14 @@ class RouteScene extends Phaser.Scene {
     this.grass = this.add.tileSprite(0, 0, W, H, "grass-tile").setOrigin(0);
     this.road = this.add.tileSprite(205, 0, 230, H, "road-tile").setOrigin(0);
     this.walkway = [
-      this.add.tileSprite(177, 0, 24, H, "walk-tile").setOrigin(0),
-      this.add.tileSprite(439, 0, 24, H, "walk-tile").setOrigin(0),
+      this.add.tileSprite(160, 0, 41, H, "walk-tile").setOrigin(0),
+      this.add.tileSprite(439, 0, 41, H, "walk-tile").setOrigin(0),
     ];
     const curb = this.add.graphics();
     curb.fillStyle(0xf2d0a0).fillRect(201, 0, 4, H).fillRect(435, 0, 4, H);
     curb.fillStyle(0x1f2629).fillRect(205, 0, 3, H).fillRect(432, 0, 3, H);
     this.stripes = this.add.graphics();
+    this.paths = this.add.graphics().setDepth(0.5);
     this.marker = this.add.graphics().setDepth(4);
     const banner = this.add
       .text(12, 8, "06:00 AM  /  HOUSTON", {
@@ -306,8 +311,8 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i, t] of HOUSTON_ROUTE.subscribers.entries()) {
       const left = t.side === "left",
-        x = left ? 100 : 540,
-        boxX = left ? 170 : 470;
+        x = t.setback ? (left ? 66 : 574) : (left ? 105 : 535),
+        boxX = t.setback ? (left ? 153 : 487) : (left ? 201 : 439);
       this.houses.set(t.id, {
         house: this.add
           .image(x, 0, "house" + (i % 5))
@@ -333,12 +338,13 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
       const key =
-        h.kind === "car" ? "car" + (i % 3) : h.kind === "dog" ? "dog0" : "bin";
+        h.kind === "car" ? "car" + (i % 3) : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
       this.hazards.set(h.id, {
         sprite: this.add
           .image(sim.hazardX(h), 0, key)
           .setOrigin(0.5, 0.8)
-          .setScale(h.kind === "car" ? 1 : 0.9)
+          .setScale(h.kind === "car" ? 1 : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
+          .setAngle(h.kind === "car" && h.direction === "oncoming" ? 180 : 0)
           .setDepth(5),
         warning: this.add
           .text(sim.hazardX(h), 0, "!", {
@@ -404,6 +410,9 @@ class RouteScene extends Phaser.Scene {
           this.toss = 0.45;
           this.tossX = sim.x;
           this.tossSide = e.side ?? "left";
+          const target = HOUSTON_ROUTE.subscribers.find(s => s.id === e.target);
+          this.tossAt = target?.at;
+          this.tossDest = target?.setback ? (target.side === "left" ? 153 : 487) : (this.tossSide === "left" ? 201 : 439);
         } else {
           notice.textContent = e.text;
           this.noticeUntil = sim.time + 1.5;
@@ -444,16 +453,23 @@ class RouteScene extends Phaser.Scene {
     );
     const available = sim.available();
     this.marker.clear();
+    this.paths.clear();
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED,
         visible = y > -90 && y < H + 70;
       const delivered = sim.delivered.has(s.id),
         on = available?.id === s.id;
-      const boxX = s.side === "left" ? 170 : 470;
+      const boxX = s.setback ? (s.side === "left" ? 153 : 487) : (s.side === "left" ? 201 : 439);
       for (const obj of Object.values(a)) obj.setVisible(visible);
       if (!visible) continue;
       a.house.y = y;
+      if (s.setback) {
+        // Walk leading from the deeper porch to the outer sidewalk edge.
+        const left = s.side === "left";
+        this.paths.fillStyle(0xc9b28a, 0.7)
+          .fillRect(left ? 82 : 487, y - 18, 71, 12);
+      }
       a.box.y = y;
       a.tag.y = y - 34;
       a.label.y = y - 48;
@@ -462,25 +478,31 @@ class RouteScene extends Phaser.Scene {
       a.label.setColor(on ? "#fff57f" : "#e4e6bf");
       if (on) {
         this.marker.lineStyle(2, 0xf5ef80, 1).strokeCircle(boxX, y - 10, 17);
-        const cx = s.side === "left" ? 240 : 400;
+        const cx = deliveryX(s);
+        const leftEdge = s.setback ? (s.side === "left" ? 170 : 438) : cx - DELIVERY_RANGE;
+        const width = s.setback ? 35 : DELIVERY_RANGE * 2;
         this.marker
           .fillStyle(0x95f7b2, 0.25)
-          .fillRect(cx - 35, PLAYER_Y - 34, 70, 43);
+          .fillRect(leftEdge, PLAYER_Y - 34, width, 43);
         this.marker
           .lineStyle(2, 0xa0eea4, 0.9)
-          .strokeRect(cx - 35, PLAYER_Y - 34, 70, 43);
+          .strokeRect(leftEdge, PLAYER_Y - 34, width, 43);
       }
     }
     for (const h of HOUSTON_ROUTE.hazards) {
       const a = this.hazards.get(h.id)!;
-      const y = PLAYER_Y + (t - h.at) * ROAD_SPEED,
-        visible = y > -65 && y < H + 60 && !sim.hit.has(h.id);
-      a.sprite.setVisible(visible).setY(y);
-      if (h.kind === "dog")
-        a.sprite.setTexture("dog" + (Math.floor(t * 8) % 4));
+      const x = sim.hazardX(h), y = sim.hazardY(h),
+        visible = y > -65 && y < H + 60;
+      a.sprite.setVisible(visible).setPosition(x, y);
+      if (isAnimal(h)) {
+        a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
+        a.sprite.setFlipX(sim.x > x);
+      }
+      const warning = h.at - t > 0 && h.at - t < 2.6;
       a.warning
-        .setVisible(visible && h.at - t > 0 && h.at - t < 2.2)
-        .setY(Math.max(25, y - 45));
+        .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : "!")
+        .setVisible(visible && !sim.hit.has(h.id) && (warning || sim.chasing(h)))
+        .setPosition(x, Math.max(25, y - (h.kind === "tree" ? 62 : 45)));
     }
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const at = typeof b === "number" ? b : b.at;
@@ -504,25 +526,25 @@ class RouteScene extends Phaser.Scene {
         .setPosition(
           Phaser.Math.Linear(
             this.tossX,
-            this.tossSide === "left" ? 170 : 470,
+            this.tossDest,
             k,
           ),
-          PLAYER_Y - 18 - Math.sin(Math.PI * k) * 28,
+          Phaser.Math.Linear(PLAYER_Y - 18, this.tossAt === undefined ? PLAYER_Y - 18 : sim.y(this.tossAt) - 11, k) - Math.sin(Math.PI * k) * 28,
         )
         .setAngle(k * 360);
     } else this.paper.setVisible(false);
     if (sim.mode === "playing") {
       if (sim.time >= this.noticeUntil) {
         notice.textContent = available
-          ? `THROW ${available.side.toUpperCase()}!`
+          ? sim.canDeliver(available) ? `THROW ${available.side.toUpperCase()}!` : `${available.side.toUpperCase()} ${available.setback ? "SIDEWALK" : "ROAD LANE"}!`
           : next
-            ? `NEXT MAILBOX: ${next.side.toUpperCase()} IN ${Math.max(0, Math.ceil(next.at - t))}s`
+            ? `NEXT: ${next.side.toUpperCase()} ${next.setback ? "SIDEWALK" : "ROAD"} IN ${Math.max(0, Math.ceil(next.at - t))}s`
             : "FINISH THE ROUTE";
       }
       hint.textContent =
         sim.time < 18
-          ? "Gold marker = subscriber. Move to that side and throw when it lights up."
-          : "Watch for obstacles. Steer around cars; jump low hazards. Collect paper bundles in the center.";
+          ? "Gold marker = subscriber. Ride into the highlighted road or sidewalk lane, then throw."
+          : "Cars move on the road. Steer around trees and mailboxes; jump bins, outride pets. Setback houses need the sidewalk.";
     }
   }
 }

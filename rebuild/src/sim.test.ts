@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Simulation, STEP } from "./sim.ts";
+import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y } from "./sim.ts";
 import { HOUSTON_ROUTE } from "./route.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function advance(s: Simulation, until: number) {
@@ -46,29 +46,6 @@ test("delivery awards once and a missed delivery never removes a life", () => {
   assert.equal(s.lives, 3);
   assert.ok(s.missed.has(HOUSTON_ROUTE.subscribers[1].id));
 });
-test("perfect route can be completed, scoring gold and 1200", () => {
-  const s = new Simulation();
-  s.start();
-  let thrown = new Set<string>();
-  while (s.mode === "playing") {
-    const t = HOUSTON_ROUTE.subscribers.find(
-      (a) => !thrown.has(a.id) && Math.abs(a.at - s.time) < 0.12,
-    );
-    const h = HOUSTON_ROUTE.hazards.find((a) => Math.abs(a.at - s.time) < 0.45);
-    if (h) {
-      s.x = s.hazardX(h) < 320 ? 400 : 240;
-    } else if (t) {
-      s.x = t.side === "left" ? 240 : 400;
-    } else s.x = 320;
-    const fire = Boolean(t);
-    if (t) thrown.add(t.id);
-    s.tick(STEP, { ...idle, throw: fire });
-  }
-  assert.equal(s.delivered.size, 12);
-  assert.equal(s.reason, "ROUTE COMPLETE");
-  assert.equal(s.rating(), "GOLD");
-  assert.equal(s.score, 1200);
-});
 test("all 12 can be delivered via steering inputs and visible openings", () => {
   const s = new Simulation();
   s.start();
@@ -84,11 +61,11 @@ test("all 12 can be delivered via steering inputs and visible openings", () => {
     const hazard = HOUSTON_ROUTE.hazards.find(
       (h) => Math.abs(h.at - s.time) < 1.4,
     );
-    if (n) goal = n.side === "left" ? 240 : 400;
-    else if (hazard) goal = hazard.lane === 0 ? 400 : 240;
+    if (n) goal = deliveryX(n);
+    else if (hazard) goal = s.hazardBaseX(hazard) < 320 ? 395 : 245;
     const ready = s.available();
     const fire =
-      !!ready && ready.side === s.side() && !s.delivered.has(ready.id);
+      !!ready && s.canDeliver(ready) && !s.delivered.has(ready.id);
     s.tick(STEP, {
       left: s.x > goal + 2,
       right: s.x < goal - 2,
@@ -113,4 +90,44 @@ test("cars require steering even when jumping", () => {
   s.jump = 0.38;
   s.tick(STEP, idle);
   assert.equal(s.lives, 2);
+});
+
+test("setback subscriber requires sidewalk, ordinary subscriber requires road", () => {
+  const s = new Simulation(); s.start();
+  const near = HOUSTON_ROUTE.subscribers.find(t => !t.setback)!;
+  const far = HOUSTON_ROUTE.subscribers.find(t => t.setback)!;
+  function steer(goal: number) {
+    while (Math.abs(s.x-goal)>3) s.tick(STEP,{...idle,left:s.x>goal,right:s.x<goal});
+  }
+  steer(deliveryX(near));
+  assert.ok(!isSidewalk(s.x) && s.canDeliver(near));
+  assert.equal(s.canDeliver(far), false);
+  steer(deliveryX(far));
+  assert.ok(isSidewalk(s.x) && s.canDeliver(far));
+  assert.equal(s.canDeliver(near), false);
+});
+test("oncoming and same-direction cars travel at independent world speeds", () => {
+  const s = new Simulation(); s.start();
+  const oncoming = HOUSTON_ROUTE.hazards.find(h => h.direction==="oncoming")!;
+  const same = HOUSTON_ROUTE.hazards.find(h => h.direction==="same")!;
+  const y = s.hazardY(oncoming), y2 = s.hazardY(same);
+  advance(s,1);
+  assert.ok(s.hazardY(oncoming)-y > 140);
+  assert.ok(s.hazardY(same)-y2 < 60);
+  s.time=oncoming.at;
+  assert.equal(s.hazardY(oncoming),PLAYER_Y);
+});
+test("dogs and cats pursue laterally for a bounded period, then retreat", () => {
+  for (const h of HOUSTON_ROUTE.hazards.filter(isAnimal)) {
+    const s = new Simulation(); s.start(); s.time=h.at-0.71;
+    const base=s.hazardBaseX(h);
+    s.tick(STEP,idle);
+    const old=s.hazardX(h);
+    advance(s,h.at+0.5);
+    assert.ok(Math.abs(s.hazardX(h)-320) < Math.abs(old-320));
+    assert.ok(Math.abs(s.hazardX(h)-base)<=105);
+    advance(s,h.at+3);
+    assert.ok(!s.chasing(h));
+    assert.ok(Math.abs(s.hazardX(h)-base)<3);
+  }
 });

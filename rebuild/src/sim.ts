@@ -2,8 +2,15 @@ import { HOUSTON_ROUTE, type Subscriber, type Hazard } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
-  MIN_X = 222,
-  MAX_X = 418;
+  MIN_X = 175,
+  MAX_X = 465;
+export const WALK_LEFT = 188, WALK_RIGHT = 452;
+export const DELIVERY_RANGE = 25;
+export function deliveryX(t: Subscriber) {
+  return t.setback ? (t.side === "left" ? WALK_LEFT : WALK_RIGHT) : (t.side === "left" ? 245 : 395);
+}
+export function isAnimal(h: Hazard) { return h.kind === "cat" || h.kind === "dog"; }
+export function isSidewalk(x: number) { return x <= 203 || x >= 437; }
 export type Mode = "title" | "playing" | "paused" | "results";
 export interface Input {
   left: boolean;
@@ -33,6 +40,7 @@ export class Simulation {
   reload = 0;
   reason = "";
   signals: Signal[] = [];
+  animalX = new Map<string, number>();
   start() {
     this.mode = "playing";
     this.time = 0;
@@ -43,6 +51,7 @@ export class Simulation {
     this.delivered.clear();
     this.missed.clear();
     this.hit.clear();
+    this.animalX.clear();
     this.collected.clear();
     this.jump = 0;
     this.invuln = 0;
@@ -72,8 +81,28 @@ export class Simulation {
   y(at: number) {
     return PLAYER_Y + (this.time - at) * ROAD_SPEED;
   }
+  canDeliver(t: Subscriber) {
+    return Math.abs(this.x - deliveryX(t)) <= DELIVERY_RANGE &&
+      (t.setback ? isSidewalk(this.x) : !isSidewalk(this.x));
+  }
+  hazardBaseX(h: Hazard) {
+    return [WALK_LEFT, 245, 320, 395, WALK_RIGHT][h.lane];
+  }
   hazardX(h: Hazard) {
-    return [240, 320, 400][h.lane];
+    return this.animalX.get(h.id) ?? this.hazardBaseX(h);
+  }
+  hazardY(h: Hazard) {
+    const speed = h.kind === "car" ? (h.direction === "same" ? 45 : 154) : ROAD_SPEED;
+    if (isAnimal(h)) {
+      const k = this.time - h.at;
+      // Animals approach from ahead, match the rider briefly, then fall behind.
+      return PLAYER_Y + (k < -0.7 ? (k + 0.7) * ROAD_SPEED - 19 :
+        k < 0.9 ? -19 + (k + 0.7) * 13 : 2 + (k - 0.9) * 110);
+    }
+    return PLAYER_Y + (this.time - h.at) * speed;
+  }
+  chasing(h: Hazard) {
+    return isAnimal(h) && this.time >= h.at - 0.7 && this.time <= h.at + 0.9;
   }
   tick(dt: number, input: Input) {
     if (this.mode !== "playing") return;
@@ -85,7 +114,7 @@ export class Simulation {
       MIN_X,
       Math.min(
         MAX_X,
-        this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * 170 * dt,
+        this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (isSidewalk(this.x) ? 142 : 185) * dt,
       ),
     );
     if (input.jump && this.jump === 0) {
@@ -105,21 +134,21 @@ export class Simulation {
           kind: "throw",
           text: "",
           side: side ?? "left",
-          target: target?.id,
+          target: target && this.canDeliver(target) ? target.id : undefined,
         });
-        if (target && target.side === side) {
+        if (target && this.canDeliver(target)) {
           this.delivered.add(target.id);
           this.score += 100;
           this.signals.push({
             kind: "delivery",
             text: "+100  DELIVERED!",
-            side,
+            side: target.side,
             target: target.id,
           });
         } else {
           this.signals.push({
             kind: "miss",
-            text: target ? "MOVE TO THE MARKED SIDE" : "WAIT FOR THE MAILBOX",
+            text: target ? (target.setback ? "RIDE ON THE SIDEWALK" : "MOVE TO THE MARKED ROAD LANE") : "WAIT FOR THE MAILBOX",
           });
         }
       }
@@ -135,11 +164,20 @@ export class Simulation {
       }
     }
     for (const h of HOUSTON_ROUTE.hazards) {
+      if (isAnimal(h)) {
+        const home = this.hazardBaseX(h), x = this.hazardX(h);
+        const goal = this.chasing(h) && !this.hit.has(h.id)
+          ? Math.max(home - 105, Math.min(home + 105, this.x))
+          : home;
+        const step = (h.kind === "dog" ? 73 : 92) * dt;
+        this.animalX.set(h.id, x + Math.max(-step, Math.min(step, goal - x)));
+      }
       if (this.hit.has(h.id)) continue;
+      const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
       if (
-        Math.abs(h.at - this.time) < 0.2 &&
-        Math.abs(this.x - this.hazardX(h)) < 27 &&
-        (h.kind === "car" ||
+        (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < (h.kind === "car" ? 32 : 15)) &&
+        Math.abs(this.x - this.hazardX(h)) < (h.kind === "car" ? 29 : isAnimal(h) ? 20 : 19) &&
+        (tall ||
           this.jump === 0 ||
           Math.sin(Math.PI * (1 - this.jump / 0.76)) * 42 < 15) &&
         this.invuln === 0
@@ -147,7 +185,7 @@ export class Simulation {
         this.hit.add(h.id);
         this.lives--;
         this.invuln = 1.6;
-        this.signals.push({ kind: "crash", text: "CRASH!  KEEP RIDING" });
+        this.signals.push({ kind: "crash", text: isAnimal(h) ? "STARTLED!  KEEP RIDING" : "BUMP!  KEEP RIDING" });
         if (this.lives <= 0) {
           this.finish("BIKE DOWN");
           return;

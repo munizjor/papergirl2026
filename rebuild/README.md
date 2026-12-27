@@ -17,7 +17,7 @@ Open the local URL printed by Vite. `npm test` runs deterministic gameplay regre
 ## Play
 
 - Arrow Left/Right or A/D: steer. Space: throw. Up: jump. P/Escape: pause. Enter: start. Touch: four direct controls and a pause button. The timer freezes when the tab is hidden or loses focus.
-- Ride one authored 90-second route with twelve delivery opportunities and a hazard-free first three deliveries. Enter the marked shoulder-side lane, then throw once the subscriber window appears. Timing is deliberately generous. Cars require steering; low obstacles can be jumped. Collect bundles near the center.
+- Ride one authored 90-second route with twelve delivery opportunities and a hazard-free first three deliveries. Enter the marked road lane for near subscribers; five deeper homes need a sidewalk delivery. Timing is deliberately generous. Cars have independent velocities and directions, sidewalks are slower, dogs and cats briefly chase the rider then retreat, and stationary curb hazards include trees and mailboxes. Steer around tall hazards; jump bins or outride pets. Collect bundles near the center.
 - 8 deliveries = bronze, 10 = silver, all 12 = gold, provided the route is completed with the bike intact. A miss costs a paper if thrown early, but does not cost a life or time. Three crashes end the route.
 
 ## Architecture
@@ -26,7 +26,7 @@ Open the local URL printed by Vite. `npm test` runs deterministic gameplay regre
 - `src/route.ts`: deterministic authored data for Houston. Add future locations as separate route data after acceptance.
 - `src/sim.ts`: framework-independent fixed-step game rules, explicitly testable without a browser.
 - `src/main.ts`: Phaser scene, keyboard/touch input, camera, responsive UI, local scoring, presentation feedback.
-- `public/art/`: original limited-palette sprite art created for this rebuild, reproducible through `tools/make_art.py` (Python with Pillow). No original game's visual/audio material was required. Audio is intentionally not implemented in this first playability slice.
+- `public/art/`: original limited-palette sprite art created for this rebuild, reproducible through `tools/make_art.py` and `tools/cat_art.py` (Python with Pillow). No original game's visual/audio material was required. Audio is intentionally not implemented in this first playability slice.
 
 ## Scope and limitations
 
