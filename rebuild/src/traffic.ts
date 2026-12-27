@@ -1,4 +1,4 @@
-import type { Hazard } from "./route.ts";
+import type { Hazard, EditionHazardKind } from "./route.ts";
 
 export type TrafficPose = { x: number; y: number; angle: number; halfWidth?:number;halfDepth?:number };
 export const PLAYER_LINE = 315;
@@ -54,6 +54,15 @@ export function trafficPose(h: Hazard, time: number): TrafficPose {
     return {x,y:junction+verticalSign*(TURN_RADIUS+k*(same?45:64)),angle:exitAngle,...bounds};
   }
   return {x:laneX(h), y:PLAYER_LINE+k*(same?45:154), angle:same?0:180,...bounds};
+}
+
+// Rotate the rare sighting among three existing traffic paths. When DeLorean is the
+// edition's surprise, none of the ordinary candidates uses its artwork.
+const DELOREAN_SLOTS=["turn-maple","traffic-5","cross-main"] as const;
+export function editionTraffic(h:Hazard,edition:number,special:EditionHazardKind):Hazard{
+  if(h.art!=="delorean")return h;
+  const selected=DELOREAN_SLOTS[(edition-1)%DELOREAN_SLOTS.length];
+  return special!=="gullwing"&&h.id===selected?h:{...h,art:undefined};
 }
 
 /** Choose the supplied view facing the nearest of eight headings.

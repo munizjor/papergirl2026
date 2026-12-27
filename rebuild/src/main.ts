@@ -5,7 +5,7 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
-import { trafficPose, trafficVisual, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
+import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
 const W = WORLD_WIDTH,
@@ -419,13 +419,13 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
       const key =
-        h.kind === "car" ? trafficVisual(h,i,trafficPose(h,0).angle).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
+        h.kind === "car" ? trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,trafficPose(h,0).angle).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
       this.hazards.set(h.id, {
         sprite: this.add
           .image(sim.hazardX(h), 0, key)
           .setOrigin(0.5, h.kind === "car" ? 0.5 : 0.8)
           .setScale(h.kind === "car" ? trafficScale(h) : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
-          .setAngle(h.kind === "car" ? trafficVisual(h,i,trafficPose(h,0).angle).angle : 0)
+          .setAngle(h.kind === "car" ? trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,trafficPose(h,0).angle).angle : 0)
           .setDepth(5),
         warning: this.add
           .text(sim.hazardX(h), 0, "!", {
@@ -665,7 +665,7 @@ class RouteScene extends Phaser.Scene {
         visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + 80;
       a.sprite.setVisible(visible).setPosition(x, y);
       if(pose) {
-        const visual=trafficVisual(h,i,pose.angle);
+        const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);
         a.sprite.setAngle(visual.angle);
       }

@@ -85,3 +85,17 @@ test("DeLorean artwork follows all eight headings",async()=>{
   assert.deepEqual(m.trafficVisual(h,1,heading),{key:"delorean-"+key,angle:0});
  }
 });
+
+test("exactly one DeLorean appears per edition including when it is the special encounter",async()=>{
+ const {HOUSTON_ROUTE,EDITION_HAZARDS}=await import("./route.ts");
+ const {editionTraffic,trafficVisual}=await import("./traffic.ts");
+ const seen=new Set<string>();
+ for(let edition=1;edition<=45;edition++){
+  const special=EDITION_HAZARDS[(edition-1)%EDITION_HAZARDS.length];
+  const ordinary=HOUSTON_ROUTE.hazards.filter(h=>editionTraffic(h,edition,special).art==="delorean");
+  assert.equal(ordinary.length+Number(special==="gullwing"),1);
+  for(const h of ordinary){seen.add(h.id);assert.match(trafficVisual(editionTraffic(h,edition,special),0,0).key,/^delorean-/);}
+  for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.art?.startsWith("swanga")))assert.equal(editionTraffic(h,edition,special).art,h.art);
+ }
+ assert.equal(seen.size,3);
+});

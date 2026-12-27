@@ -86,7 +86,7 @@ test("edition surprises keep a 15-item unique rotation with a signed railroad cr
  assert.ok(route.editionHazardPose(h,h.at+3).x>640+h.halfWidth);
 });
 
-test("DeLorean is a recurring ordinary traffic vehicle on every route",()=>{
+test("the route has three candidate paths for the rare DeLorean sighting",()=>{
  const cars=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car"&&h.art==="delorean");
  assert.ok(cars.length>=2);assert.ok(cars.filter(h=>h.at<60).length>=2);
  assert.ok(cars.some(h=>h.direction==="same"));assert.ok(cars.some(h=>h.direction==="oncoming"));
