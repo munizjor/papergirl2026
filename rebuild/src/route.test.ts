@@ -22,7 +22,16 @@ test('solid yard obstacles are inset and distribution reaches sidewalk-adjacent 
 test('neighborhood uses denser, bigger and varied buildings without sharing footprints',()=>{
   assert.ok(BUILDINGS.length>46);
   const art=BUILDINGS.map(b=>(b as Building&{art?:string}).art).filter(Boolean);
-  assert.equal(new Set(art).size,5);
+  assert.equal(new Set(art).size,8);
   for(const b of BUILDINGS){ const f=footprint(b); assert.ok(b.x<320?b.x+f.w<=159:b.x-f.w>=481,`${b.id} intrudes on sidewalk`); }
   for(let i=0;i<BUILDINGS.length;i++)for(let j=i+1;j<BUILDINGS.length;j++) {const a=BUILDINGS[i], b=BUILDINGS[j], fa=footprint(a), fb=footprint(b);assert.ok(Math.abs(a.x-b.x)>=fa.w+fb.w || Math.abs(a.at-b.at)*90>=fa.d+fb.d,`${a.id} overlaps ${b.id}`);}
+});
+
+test("three landmarks reserve outer lots away from subscriber paths and swangas face same direction",()=>{
+ const landmarks=BUILDINGS.filter(b=>b.art?.startsWith("landmark-"));
+ assert.equal(landmarks.length,3);
+ for(const b of landmarks){assert.ok(!b.subscriber);const f=footprint(b);assert.ok(b.x<320?b.x+f.w<=159:b.x-f.w>=481);assert.ok(!HOUSTON_ROUTE.subscribers.some(s=>Math.abs(s.at-b.at)<1.5&&(s.side==="left"?b.x<320:b.x>320)));}
+ const cars=HOUSTON_ROUTE.hazards.filter(h=>h.art?.startsWith("swanga-"));
+ assert.equal(new Set(cars.map(c=>c.art)).size,2);
+ assert.ok(cars.every(c=>c.direction==="same"&&!c.movement));
 });

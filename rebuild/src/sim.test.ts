@@ -47,7 +47,7 @@ test("delivery awards once and a missed delivery never removes a life", () => {
   assert.equal(s.lives, 3);
   assert.ok(s.missed.has(HOUSTON_ROUTE.subscribers[1].id));
 });
-test("all 12 can be delivered via steering inputs and visible openings", () => {
+test("first ten can be delivered via steering inputs and visible openings", () => {
   const s = new Simulation();
   s.start();
   while (s.mode === "playing" && s.edition === 1) {
@@ -75,12 +75,14 @@ test("all 12 can be delivered via steering inputs and visible openings", () => {
       jump: false,
     });
   }
+  assert.equal(s.mode,"story-stop");
+  s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);
   assert.equal(s.edition,2);
   s.tick(2.5,idle);
-  assert.equal(s.lastEditionDelivered, 12);
+  assert.equal(s.lastEditionDelivered, 10);
   assert.equal(s.lastEditionRating, "GOLD");
   assert.equal(s.lives, 3);
-  assert.equal(s.score, 1200);
+  assert.equal(s.score, 1000);
   assert.equal(s.collected.size, 0);
   assert.equal(s.papers, 16);
 });
@@ -214,7 +216,7 @@ test("boosted jump remains correctly timed, buildings cannot be vaulted",()=>{
  const b=BUILDINGS.find(b=>b.at>20)!;s.start();s.x=b.x;s.time=b.at;s.jump=.55;
  s.tick(STEP,idle);assert.equal(s.lives,2);assert.ok(s.hit.has(b.id));
 });
-test("real steering can complete all deliveries while alternating boost and coasting",()=>{
+test("real steering can complete first ten deliveries while alternating boost and coasting",()=>{
  for(const boost of [(t:number)=>t%6<2, (t:number)=>t%10<4, (t:number)=>t<3||t>85]){
   const s=new Simulation();s.start();while(s.mode==="playing"&&s.edition===1){
    let goal=320;
@@ -223,7 +225,8 @@ test("real steering can complete all deliveries while alternating boost and coas
    if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
    const ready=s.available();s.tick(STEP,{left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),jump:false,forward:boost(s.time)});
   }
-  assert.equal(s.lastEditionRating,"GOLD");assert.equal(s.lastEditionDelivered,12);assert.ok(s.lives>0);assert.ok(s.elapsedReal<90&&s.elapsedReal>60);
+  assert.equal(s.mode,"story-stop");s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);
+  assert.equal(s.lastEditionRating,"GOLD");assert.equal(s.lastEditionDelivered,10);assert.ok(s.lives>0);assert.ok(s.elapsedReal<90&&s.elapsedReal>45);
  }
 });
 
@@ -252,6 +255,7 @@ test("zero lives ends run rather than starting next edition",()=>{
 test("31 successive editions remain fully playable with no teleport, including every unique hazard",()=>{
  const s=new Simulation(()=>.42);s.start();let ticks=0;
  while(s.edition<=31&&s.mode!=="results"&&ticks++<190000){
+  if(s.mode==="story-stop"||s.mode==="story-arrest"||s.mode==="story-arrival"){s.tick(5,idle);continue;}
   if(s.mode==="edition"){assert.equal(s.lastEditionRating,"GOLD");s.tick(2.5,{...idle,forward:true,right:true,throw:true,jump:true});assert.equal(s.x,320);assert.equal(s.papers,16);continue;}
   let goal=320;
   const n=HOUSTON_ROUTE.subscribers.find(t=>!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.5&&t.at-s.time>=-1.1);
@@ -259,5 +263,48 @@ test("31 successive editions remain fully playable with no teleport, including e
   if(n)goal=deliveryX(n);else if(Math.abs(s.time-s.editionHazard.at)<2)goal=s.editionHazard.kind==="train"?395:245;else if(h)goal=s.hazardBaseX(h)<320?395:245;
   const ready=s.available();s.tick(STEP,{...idle,left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&s.canDeliver(ready),forward:s.time%10<4});
  }
- assert.equal(s.edition,32);assert.equal(s.lives,3);assert.equal(s.totalDelivered,31*12);assert.equal(s.score,31*1200);
+ assert.equal(s.edition,32);assert.equal(s.lives,3);assert.equal(s.totalDelivered,31*12-2);assert.equal(s.score,31*1200-200);
+});
+
+test("first attempt milestones queue precisely once on successful deliveries and story stops at ten",()=>{
+ const s=new Simulation();s.start(99);
+ for(let i=0;i<10;i++){
+  const target=HOUSTON_ROUTE.subscribers[i];s.time=target.at-STEP;s.x=deliveryX(target);s.reload=0;s.invuln=100;
+  s.tick(STEP,{...idle,throw:true});
+  assert.equal(s.delivered.size,i+1);
+  if([2,4,7].includes(i))assert.ok(s.storyPose().visible);
+ }
+ assert.equal(s.mode,"story-stop");
+ assert.equal(s.score,1000);
+ const [time,x,papers,lives]=[s.time,s.x,s.papers,s.lives];s.tick(1.5,{...idle,right:true,forward:true,jump:true,throw:true});
+ assert.equal(s.mode,"story-arrest");assert.equal(s.time,time);assert.equal(s.x,x);assert.equal(s.papers,papers);assert.equal(s.lives,lives);
+ s.tick(4,idle);assert.equal(s.mode,"story-arrival");
+ s.tick(5,idle);assert.equal(s.mode,"edition");assert.equal(s.edition,2);assert.equal(s.lastEditionDelivered,10);
+ s.tick(2.5,idle);assert.equal(s.mode,"playing");assert.equal(s.lives,lives);assert.equal(s.score,1000);assert.equal(s.storyPose().visible,false);
+ s.start();assert.equal(s.storyPose().visible,false);
+});
+
+test("warning SUV finishes independently without changing lives or interrupting riding",()=>{
+ const s=new Simulation();s.start();s.invuln=100;
+ for(let i=0;i<3;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.tick(STEP,{...idle,throw:true});}
+ const before=s.time;assert.equal(s.storyPose().stage,"pace");
+ s.tick(5,idle);assert.equal(s.storyPose().visible,false);assert.equal(s.mode,"playing");assert.ok(s.time>before);assert.equal(s.lives,3);
+});
+
+test("overlapping warnings play in order, one SUV, without duplicate delivery cues",()=>{
+ const s=new Simulation();s.start();
+ for(let i=0;i<8;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.invuln=100;s.tick(STEP,{...idle,throw:true});}
+ assert.equal(s.storyPose().stage,"pace");
+ const start=s.time;s.invuln=100;
+ s.tick(3.5,idle);assert.equal(s.storyPose().stage,"horn");
+ s.tick(3.5,idle);assert.equal(s.storyPose().stage,"lights");
+ s.tick(3.5,idle);assert.equal(s.storyPose().visible,false);
+ assert.ok(s.time>start);
+ assert.deepEqual(s.signals.filter(e=>e.kind==="story").map(e=>e.text),["SUV APPROACHING","SUV HORN!","SUV LIGHTS!"]);
+ assert.equal(s.lives,3);
+});
+test("missing the scripted threshold uses existing timer continuation and zero lives still ends",()=>{
+ const s=new Simulation();s.start();s.time=89.99;s.tick(STEP,idle);
+ assert.equal(s.mode,"edition");assert.equal(s.edition,2);assert.equal(s.storyPose().visible,false);
+ s.start();s.time=s.editionHazard.at-STEP;s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
 });

@@ -1,6 +1,6 @@
 import type { Hazard } from "./route.ts";
 
-export type TrafficPose = { x: number; y: number; angle: number };
+export type TrafficPose = { x: number; y: number; angle: number; halfWidth?:number;halfDepth?:number };
 export const PLAYER_LINE = 315;
 export const SCROLL_SPEED = 90;
 const HORIZONTAL_SPEED = 230;
@@ -40,7 +40,7 @@ export function trafficPose(h: Hazard, time: number): TrafficPose {
     }
     return {x,y:junction+verticalSign*(TURN_RADIUS+k*(same?45:64)),angle:exitAngle};
   }
-  return {x:laneX(h), y:PLAYER_LINE+k*(same?45:154), angle:same?0:180};
+  return {x:laneX(h), y:PLAYER_LINE+k*(same?45:154), angle:same?0:180,...(h.art?{halfWidth:37,halfDepth:35}:{})};
 }
 
 /** Car rectangle projected into road coordinates; rider's wheel footprint adds a small margin. */
@@ -50,5 +50,5 @@ export function carOverlapsRider(p: TrafficPose, riderX: number): boolean {
   // Rotate the rider into the car's local axes instead of treating turned cars as vertical.
   const localX = Math.cos(r) * dx + Math.sin(r) * dy;
   const localY = -Math.sin(r) * dx + Math.cos(r) * dy;
-  return Math.abs(localX) < 29 && Math.abs(localY) < 32;
+  return Math.abs(localX) < (p.halfWidth??29) && Math.abs(localY) < (p.halfDepth??32);
 }

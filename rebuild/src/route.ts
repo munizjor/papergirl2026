@@ -11,6 +11,7 @@ export type Hazard = {
   lane: 0 | 1 | 2 | 3 | 4;
   x?: number;
   direction?: "oncoming" | "same";
+  art?:"swanga-burgundy"|"swanga-gold";
   movement?: "straight" | "cross" | "turn";
   intersectionAt?: number;
   fromSide?: "left" | "right";
@@ -38,11 +39,11 @@ export const HOUSTON_ROUTE: {
   hazards: [
     // Early road traffic remains on the opposite side from the first three subscribers.
     { id: "traffic-1", at: 4, lane: 3, kind: "car", direction: "same" },
-    { id: "traffic-2", at: 11, lane: 3, kind: "car", direction: "same" },
+    { id: "traffic-2", at: 11, lane: 3, kind: "car", direction: "same", art:"swanga-burgundy" },
     { id: "traffic-3", at: 18, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-4", at: 24.5, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-5", at: 31, lane: 1, kind: "car", direction: "oncoming" },
-    { id: "traffic-6", at: 39, lane: 3, kind: "car", direction: "same" },
+    { id: "traffic-6", at: 39, lane: 3, kind: "car", direction: "same", art:"swanga-gold" },
     { id: "traffic-7", at: 45, lane: 1, kind: "car", direction: "oncoming" },
     { id: "traffic-8", at: 52, lane: 3, kind: "car", direction: "same" },
     { id: "traffic-9", at: 61, lane: 1, kind: "car", direction: "oncoming" },
@@ -76,13 +77,20 @@ export const subscriberX = (s: Subscriber) => s.setback
   : (s.side === "left" ? 105 : 535);
 export type Building = {
   id:string; at:number; x:number; variant:number; scale:number; subscriber?:Subscriber;
-  art?:"warehouse"|"stripmall"|"cornerstore"|"apartments"|"supply"; halfWidth?:number; halfDepth?:number;
+  art?:"warehouse"|"stripmall"|"cornerstore"|"apartments"|"supply"|"landmark-astrodome"|"landmark-monument"|"landmark-space-center"; halfWidth?:number; halfDepth?:number;
 };
 // Shared ground footprints match the sprites' base (not roof). Commercial lots use
 // individually sized footprints so wider buildings remain outside the sidewalk.
 export const BUILDINGS: Building[] = HOUSTON_ROUTE.subscribers.map((s,i)=>({
-  id:s.id,at:s.at,x:subscriberX(s),variant:i%5,scale:1.25,subscriber:s
+  id:s.id,at:s.at,x:subscriberX(s),variant:i%5,scale:1.375,subscriber:s
 }));
+// Landmark lots take priority over generic scenery. Plate edges are outside the
+// rider's sidewalk and deliberate cropping lets the oversized buildings occupy the city block.
+BUILDINGS.push(
+ {id:"houston-astrodome",at:15,x:8,variant:0,scale:1,art:"landmark-astrodome",halfWidth:142,halfDepth:40},
+ {id:"houston-monument",at:34,x:564,variant:0,scale:1,art:"landmark-monument",halfWidth:65,halfDepth:31},
+ {id:"houston-space-center",at:57,x:620,variant:0,scale:1,art:"landmark-space-center",halfWidth:105,halfDepth:40},
+);
 const width = (b:Building)=>b.halfWidth ?? 36*b.scale;
 const depth = (b:Building)=>b.halfDepth ?? 20*b.scale;
 const junctionClear = (at:number, seconds:number)=>!INTERSECTIONS.some(j=>Math.abs(j.at-at)<seconds);
@@ -94,7 +102,7 @@ for(const [sideIndex,side] of (["left","right"] as const).entries()){
     if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side && Math.abs(s.at-at)<1.05)) continue;
     const i=n+sideIndex*3, left=side==="left", commercial=i%8===4||i%8===7;
     const art=(["warehouse","stripmall","cornerstore","apartments","supply"] as const)[(Math.floor(i/4)+sideIndex)%5];
-    const scale=commercial ? (.90+(i%2)*.05) : (1.05+(i%4)*.15);
+    const scale=commercial ? (.90+(i%2)*.05) : (1.05+(i%4)*.15)*1.1;
     const x=left?(commercial?80:91+(i%3)*2):(commercial?560:549-(i%3)*2);
     const b:Building={id:`scenery-${side}-${n}`,at,x,variant:(i+5)%5,scale,...(commercial?{art,halfWidth:art==="cornerstore"?52:58,halfDepth:art==="warehouse"?22:18}:{})};
     if(fits(b)) BUILDINGS.push(b);

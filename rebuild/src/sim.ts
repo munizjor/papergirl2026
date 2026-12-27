@@ -13,7 +13,7 @@ export function deliveryX(t: Subscriber) {
 }
 export function isAnimal(h: Hazard) { return h.kind === "cat" || h.kind === "dog"; }
 export function isSidewalk(x: number) { return (x >= 160 && x <= 203) || (x >= 437 && x <= 480); }
-export type Mode = "title" | "playing" | "paused" | "results" | "edition";
+export type Mode = "title" | "playing" | "paused" | "results" | "edition" | "story-stop" | "story-arrest" | "story-arrival";
 export interface Input {
   left: boolean;
   right: boolean;
@@ -22,7 +22,7 @@ export interface Input {
   forward?: boolean;
 }
 export type Signal = {
-  kind: "delivery" | "miss" | "crash" | "bundle" | "throw" | "jump" | "edition";
+  kind: "delivery" | "miss" | "crash" | "bundle" | "throw" | "jump" | "edition" | "story";
   text: string;
   side?: "left" | "right";
   target?: string;
@@ -53,6 +53,12 @@ export class Simulation {
   lastEditionDelivered=0;
   lastEditionRating="TRY AGAIN";
   editionCountdown=0;
+  storyStageElapsed=0;
+  private storyQueue: ("pace"|"horn"|"lights")[]=[];
+  private storyWarning: "pace"|"horn"|"lights"|null=null;
+  private warningX=395;
+  private stopFrom={x:395,y:PLAYER_Y+180};
+  private storyFired=new Set<number>();
   private order:EditionHazardKind[]=[...EDITION_HAZARDS];
   private rng:()=>number;
   constructor(rng:()=>number=Math.random){this.rng=rng;}
@@ -64,7 +70,38 @@ export class Simulation {
     this.elapsedReal=0;this.lives=startingLives===99?99:3;this.score=0;
     this.resetRoute();
   }
+  storyPose():{visible:boolean;x:number;y:number;angle:number;stage:"pace"|"horn"|"lights"|"stop"|null;light:"red"|"blue"|null} {
+    const t=this.storyStageElapsed;
+    if(this.mode==="story-stop"){
+      const f=Math.min(1,t/1.5), u=f*f*(3-2*f);
+      const x=this.x<320?395:245;
+      return {visible:true,x:this.stopFrom.x+(x-this.stopFrom.x)*u,y:this.stopFrom.y+(PLAYER_Y-25-this.stopFrom.y)*u,angle:0,stage:"stop",light:Math.floor(t*2)%2?"red":"blue"};
+    }
+    if(!this.storyWarning||this.edition!==1||!(this.mode==="playing"||this.mode==="paused"))
+      return {visible:false,x:395,y:PLAYER_Y+180,angle:0,stage:null,light:null};
+    const y=t<1?PLAYER_Y+180-180*t:t<2.5?PLAYER_Y:PLAYER_Y-(t-2.5)*180;
+    return {visible:true,x:this.warningX,y,angle:0,stage:this.storyWarning,light:this.storyWarning==="lights"&&t>=1&&t<2.5?(Math.floor(t*2)%2?"red":"blue"):null};
+  }
+  private beginWarning(){
+    this.storyWarning=this.storyQueue.shift()??null;this.storyStageElapsed=0;
+    this.warningX=this.x<320?395:245;
+    if(this.storyWarning)this.signals.push({kind:"story",text:this.storyWarning==="horn"?"SUV HORN!":this.storyWarning==="lights"?"SUV LIGHTS!":"SUV APPROACHING"});
+  }
+  private checkStory(){
+    if(this.edition!==1)return;
+    const count=this.delivered.size;
+    if(this.storyFired.has(count))return;
+    if(count===10){
+      const pose=this.storyPose();
+      this.stopFrom=pose.visible?{x:pose.x,y:pose.y}:{x:this.x<320?395:245,y:PLAYER_Y+180};
+      this.storyFired.add(count);this.storyQueue=[];this.storyWarning=null;this.storyStageElapsed=0;
+      this.mode="story-stop";this.speedFactor=1;this.jump=0;this.signals.push({kind:"story",text:"ROADSIDE STOP"});return;
+    }
+    const cue=({3:"pace",5:"horn",8:"lights"} as const)[count as 3|5|8];
+    if(cue){this.storyFired.add(count);this.storyQueue.push(cue);if(!this.storyWarning)this.beginWarning();}
+  }
   private resetRoute() {
+    this.storyWarning=null;this.storyQueue=[];this.storyStageElapsed=0;this.storyFired.clear();
     this.mode = "playing";
     this.time = 0;
     this.speedFactor=1;
@@ -150,6 +187,17 @@ export class Simulation {
   /** Fixed-size substeps retain encounters at boosted speed even if a render supplies a larger delta. */
   tick(dt:number,input:Input){
     if(!Number.isFinite(dt)||dt<=0)return;
+    if(this.mode==="story-stop"||this.mode==="story-arrest"||this.mode==="story-arrival"){
+      const duration=this.mode==="story-stop"?1.5:this.mode==="story-arrest"?4:5;
+      this.storyStageElapsed=Math.min(duration,this.storyStageElapsed+dt);
+      if(this.storyStageElapsed>=duration-1e-9){
+        this.storyStageElapsed=0;
+        if(this.mode==="story-stop")this.mode="story-arrest";
+        else if(this.mode==="story-arrest")this.mode="story-arrival";
+        else this.completeEdition();
+      }
+      return;
+    }
     if(this.mode==="edition"){
       this.editionCountdown=Math.max(0,this.editionCountdown-dt);
       if(this.editionCountdown<=1e-9)this.resetRoute();
@@ -164,6 +212,7 @@ export class Simulation {
     }
   }
   private stepTick(dt: number, input: Input) {
+    if(this.storyWarning){this.storyStageElapsed+=dt;if(this.storyStageElapsed>=3.5)this.beginWarning();}
     const target=input.forward?BOOST_FACTOR:1;
     const rate=input.forward?1.05:1.55;
     const previous=this.speedFactor;
@@ -210,6 +259,8 @@ export class Simulation {
             side: target.side,
             target: target.id,
           });
+          this.checkStory();
+          if(this.mode==="story-stop")return;
         } else {
           this.signals.push({
             kind: "miss",
@@ -311,7 +362,7 @@ export class Simulation {
   rating() { return this.mode==="edition"?this.lastEditionRating:this.routeRating(); }
   private routeRating() {
     const n = this.delivered.size;
-    return n === 12
+    return n >= (this.edition===1?10:12)
         ? "GOLD"
         : n >= 10
           ? "SILVER"

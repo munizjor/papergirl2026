@@ -32,3 +32,10 @@ test("rotated vehicle collision reflects actual pose and a safe opposite lane re
  assert.equal(carOverlapsRider(pose,395),false);
  assert.equal(carOverlapsRider({...pose,y:315-100},pose.x),false);
 });
+
+test("swanga wide rims are represented in collision footprint while lane clearance remains",()=>{
+ const car:Hazard={id:"swanga",at:20,lane:3,kind:"car",direction:"same",art:"swanga-burgundy"};
+ const pose=trafficPose(car,20);
+ assert.ok(carOverlapsRider(pose,pose.x+34));
+ assert.ok(!carOverlapsRider(pose,pose.x+43));
+});
