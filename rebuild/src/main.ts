@@ -571,32 +571,21 @@ class RouteScene extends Phaser.Scene {
       this.stripes.fillRect(209, y, 5, 18);
       this.stripes.fillRect(426, y, 5, 18);
     }
-    // Visible neighborhood parcels, contrasting lawns and laid driveways.
+    // Continuous grass under homes and landmarks, with paving only for commercial parking and walkways.
     this.lots.clear();
     this.paths.clear();
     for (const b of BUILDINGS) {
       const y=PLAYER_Y+(t-b.at)*ROAD_SPEED;
       if(y<viewTop-48 || y>viewBottom+260) continue;
       const left=b.x<320, lotX=left?4:484, lotWidth=152;
-      const commercial=!!b.art;
-      if(buildingLandmarkName(b)) {
-        this.lots.fillStyle(0x78956c,.9).fillRect(left?0:480,y-95,160,126);
-
-      } else if(commercial) {
+      if(b.art&&!buildingLandmarkName(b)) {
         const padY=y-52;
         this.lots.fillStyle(0x63747a,.96).fillRect(lotX,padY,lotWidth,108);
-        this.lots.lineStyle(1,0x9ba7a1,.8).strokeRect(lotX+2,padY+2,lotWidth-4,104);
-
         this.lots.lineStyle(1,0xe0d6a8,.9);
         for(let slot=0;slot<5;slot++) {
           const x=lotX+12+slot*24;
           this.lots.lineBetween(x,y+20,x,y+48);
         }
-      } else {
-        const parcelColor=(b.variant%2===0?0x71915b:0x829e65);
-        this.lots.fillStyle(parcelColor,.82).fillRect(lotX,y-67,lotWidth,92);
-        this.lots.lineStyle(1,0x536f50,.8).strokeRect(lotX+1,y-66,lotWidth-2,90);
-
       }
       // Continuous L-shaped paved path: front step -> yard -> public walk.
       // Draw beneath the art so the apron overlaps the entrance naturally.
