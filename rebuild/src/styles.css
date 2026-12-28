@@ -463,13 +463,17 @@ body.opening-mode,.opening-mode .shell {background:var(--opening-blue);}
 .opening-panel button {
  background:none;color:var(--opening-cream);box-shadow:none;border:0;width:auto;margin:0;padding:9px 0;min-height:44px;text-align:left;font-weight:900;
 }
-.opening-panel button:focus-visible {outline:none;text-decoration:underline;text-decoration-color:var(--opening-yellow);text-decoration-thickness:2px;text-underline-offset:5px;}
+.opening-panel button:focus-visible {outline:none;text-decoration:none;}
 .opening-panel button[aria-busy="true"] {opacity:.75;}
 .opening-panel button span {float:none;}
 .opening-panel .menu-primary {display:flex;align-items:center;gap:.7em;letter-spacing:.04em;font-size:clamp(16px,3vw,27px);}
 .menu-cursor {display:inline-block;flex:none;width:.65em;height:.75em;background:var(--opening-yellow);clip-path:polygon(0 0,100% 50%,0 100%);}
-.city-content .menu-primary .menu-cursor {animation:city-tick .9s steps(1,end) infinite;}
-@keyframes city-tick {0%,100%{transform:translateX(0)}50%{transform:translateX(1px)}}
+.opening-panel .menu-primary .menu-cursor {animation:menu-triangle .9s steps(1,end) infinite;}
+@keyframes menu-triangle {0%,100%{opacity:1;transform:translateX(0)}50%{opacity:.28;transform:translateX(1px)}}
+.opening-panel:has(button:focus-visible) .menu-primary:not(:focus-visible) .menu-cursor {animation:none;opacity:.5;}
+.opening-panel .menu-back {position:relative;}
+.opening-panel .menu-back:focus-visible::before,.opening-panel .menu-sound:focus-visible::before {content:"";position:absolute;width:.55em;height:.68em;background:var(--opening-yellow);clip-path:polygon(0 0,100% 50%,0 100%);left:0;top:50%;margin-top:-.34em;animation:menu-triangle .9s steps(1,end) infinite;}
+.opening-panel .menu-sound:focus-visible::before {left:-.5em;}
 .city-content h1 {font-size:clamp(15px,2.2vw,23px);letter-spacing:.13em;margin:0 0 1em;}
 .city-list {display:grid;gap:0;width:min(100%,670px);}
 .opening-panel .city-row {display:grid;grid-template-columns:1em minmax(0,1fr) auto;column-gap:.55em;align-items:center;font-size:clamp(13px,3.2vw,27px);letter-spacing:.025em;line-height:1.15;min-height:44px;}
@@ -497,7 +501,7 @@ body.opening-mode,.opening-mode .shell {background:var(--opening-blue);}
  border:0;box-shadow:none;width:min(100%,calc((100dvh - 68px) * 1.5));aspect-ratio:3/2;overflow:visible;
 }
 .opening-title .title-frame>img {object-fit:contain;}
-.opening-title .press-start {position:absolute;left:67%;top:67%;font-size:clamp(12px,2.3vw,25px);white-space:nowrap;padding:8px 4px;color:var(--opening-cream);}
+.opening-title .press-start {position:absolute;left:67%;top:43%;font-size:clamp(12px,2.3vw,25px);white-space:nowrap;padding:8px 4px;color:var(--opening-cream);}
 .opening-title .title-frame::before,.opening-title .title-frame::after,.opening-title .year-shine::before {display:none;}
 .opening-title .year-shine::after {animation:opening-year-sweep 4.6s linear infinite;opacity:0;background:linear-gradient(105deg,transparent,#fff8bf,transparent);}
 @keyframes opening-year-sweep {0%,85%{opacity:0;transform:translateX(-110%)}86%{opacity:.55}94%{opacity:.55;transform:translateX(350%)}95%,100%{opacity:0;transform:translateX(350%)}}
@@ -505,8 +509,8 @@ body.opening-mode,.opening-mode .shell {background:var(--opening-blue);}
  .opening-panel {font-size:clamp(13px,3.75vw,18px);}
  .opening-title {flex:1;align-content:center;gap:12px;}
  .opening-title .title-frame {width:100%;aspect-ratio:3/2;}
- .opening-title .press-start {position:absolute;top:100%;left:50%;transform:translateX(-50%);font-size:18px;color:var(--opening-cream);min-width:160px;justify-content:center;}
- .opening-title .title-frame {margin-bottom:56px;}
+ .opening-title .press-start {position:absolute;top:43%;left:64%;font-size:clamp(10px,3.2vw,14px);color:var(--opening-cream);min-width:0;justify-content:flex-start;}
+ .opening-title .title-frame {margin-bottom:0;}
  .opening-panel h1 {font-size:clamp(19px,5.2vw,26px);}
  .city-content h1 {font-size:15px;}
  .opening-panel .city-row {font-size:clamp(13px,4vw,17px);}
@@ -557,3 +561,17 @@ body:not(.opening-mode) .stage {border:0;}
 #hud #score-group {gap:3px;}
 .city-row small {font-size:clamp(10px,1.4vw,13px);}
 @media(max-width:360px){#hud b,#hud span{font-size:11px}.opening-panel .city-row small{font-size:9px}}
+
+/* The next-edition interstitial shares the Morning Route's full cyan
+   presentation. No gameplay HUD or world layers interrupt the summary. */
+body.edition-interstitial,body.edition-interstitial .shell {background:var(--opening-blue);}
+body.edition-interstitial .shell {padding:0;gap:0;}
+.edition-interstitial main {grid-template-rows:minmax(0,1fr);}
+.edition-interstitial #hud,.edition-interstitial .controls,.edition-interstitial .notice {display:none;}
+.edition-interstitial .stage {border:0;}
+.edition-interstitial #game {visibility:hidden;}
+.edition-interstitial .opening-panel {padding-bottom:max(22px,env(safe-area-inset-bottom));}
+.edition-summary h1 {font-size:clamp(27px,6vw,48px);margin-bottom:.75em;}
+.edition-summary .rating-stamp {font-family:"Papergirl Arcade",ui-monospace,monospace;font-size:1.15em;font-weight:400;color:var(--opening-yellow);margin:1em 0;}
+.edition-summary .edition-progress {height:5px;width:min(100%,420px);margin-top:24px;background:#08768e;}
+.edition-summary .edition-progress i {background:var(--opening-yellow);}

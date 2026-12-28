@@ -70,7 +70,7 @@ function opening(play=false){
  if(play&&audio.enabled)void audio.start("title").catch(()=>{});
 }
 function resetPanelStyle() {
- document.body.classList.remove("opening-mode");
+ document.body.classList.remove("opening-mode","edition-interstitial");
  overlay.classList.remove("story-overlay","opening-overlay");panel.classList.remove("story-panel","opening-panel");
 }
 function cutscene(mode: "story-arrest" | "story-arrival") {
@@ -158,12 +158,11 @@ function saveBest() {
   }
 }
 function editionBreak() {
-  resetPanelStyle();
-  clearInput();
-  saveBest();
-  panel.innerHTML = `<section class="edition-break"><div class="eyebrow">HOUSTON • NEXT EDITION</div><h1>EDITION ${sim.edition}</h1><p>Edition ${sim.edition-1}: ${sim.lastEditionDelivered}${sim.edition === 2 ? "" : "/12"} papers delivered.</p><p class="rating-stamp">${sim.lastEditionRating}</p><p><strong>${sim.totalDelivered} total deliveries · ${sim.score} points</strong></p><p class="small">Bike lives carried over. Fresh papers loaded. Get ready!</p><div class="edition-progress" role="progressbar" aria-label="Next edition starts automatically"><i id="edition-progress"></i></div></section>`;
-  overlay.classList.remove("hidden");
-  notice.textContent = "";
+ resetPanelStyle();clearInput();saveBest();
+ document.body.classList.add("edition-interstitial");
+ overlay.classList.add("opening-overlay");panel.classList.add("opening-panel");
+ panel.innerHTML = `<section class="opening-content edition-summary edition-break"><div class="opening-kicker">HOUSTON / NEXT EDITION</div><h1>EDITION ${sim.edition}</h1><p>Edition ${sim.edition-1}: ${sim.lastEditionDelivered}/${HOUSTON_ROUTE.subscribers.length} papers delivered.</p><p class="rating-stamp">${sim.lastEditionRating}</p><p><strong>${sim.totalDelivered} total deliveries · ${sim.score} points</strong></p><p>Bike lives carried over. Fresh papers loaded.<br>Get ready for the next route!</p><div class="edition-progress" role="progressbar" aria-label="Next edition starts automatically"><i id="edition-progress"></i></div></section>`;
+ overlay.classList.remove("hidden");notice.textContent="";
 }
 function results() {
   resetPanelStyle();
@@ -624,8 +623,8 @@ class RouteScene extends Phaser.Scene {
       }
       get("edition-progress").style.transform = `scaleX(${Math.max(0,sim.editionCountdown/2.5)})`;
     } else if (sim.mode === "playing" && this.lastMode === "edition") {
-      clearInput();
-      overlay.classList.add("hidden");
+      clearInput();resetPanelStyle();
+      overlay.classList.add("hidden");requestAnimationFrame(adaptViewport);
       notice.textContent = "";
       this.noticeUntil=0;
     }
@@ -964,7 +963,7 @@ function adaptViewport() {
   const action=document.querySelector<HTMLElement>(".action-pad")!.getBoundingClientRect();
   const padHeight=Math.max(pad.height,action.height,rect.bottom-pad.top,rect.bottom-action.top);
   const padExtent=Math.max(pad.right-rect.left,rect.right-action.left);
-  if(sim.mode==="title")return;
+  if(sim.mode==="title"||sim.mode==="edition")return;
   const layout=gameplayCameraLayout(rect.width,rect.height,padHeight,padExtent,coarsePointer.matches);
   if(layout.portrait!==portraitCamera)cameraLeft=layout.portrait?portraitScrollLeft(layout.width,sim.x):0;
   portraitCamera=layout.portrait;cameraBottom=layout.bottom;
