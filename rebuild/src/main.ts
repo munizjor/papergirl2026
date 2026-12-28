@@ -57,7 +57,7 @@ function showOpening(stage:OpeningStage){
  overlay.classList.remove("hidden","story-overlay");overlay.classList.add("opening-overlay");
  panel.classList.remove("story-panel");panel.classList.add("opening-panel");
  const utility='<button id="sound-toggle" class="menu-sound" type="button" aria-label="Sound"></button>';
- if(stage==="opening")panel.innerHTML=`<section class="opening-title" aria-label="Papergirl 2026"><div class="story-frame title-frame"><img src="${artBase}tito-opening.jpg" alt="Papergirl 2026 title artwork, the paper girl with her pink bicycle and newspapers"><span class="year-shine" aria-hidden="true"></span><button id="continue" type="button" class="menu-primary press-start"><i class="menu-cursor" aria-hidden="true"></i>PRESS START</button></div></section>${utility}`;
+ if(stage==="opening")panel.innerHTML=`<section class="opening-title" aria-label="Papergirl 2026"><div class="story-frame title-frame"><picture><source media="(max-width:700px) and (orientation:portrait)" srcset="${artBase}title-mobile.webp"><img src="${artBase}title-desktop.webp" alt="Papergirl 2026 title artwork, the paper girl with her pink bicycle and newspapers"></picture><span class="title-original-start" aria-hidden="true"></span><span class="title-original-sound" aria-hidden="true"></span><span class="year-shine" aria-hidden="true"></span><button id="continue" type="button" class="menu-primary press-start"><i class="menu-cursor" aria-hidden="true"></i>PRESS START</button>${utility}</div></section>`;
  else if(stage==="city")panel.innerHTML=`<section class="opening-content city-content"><h1>SELECT CITY</h1><div class="city-list"><button id="city-houston" type="button" class="menu-primary city-row"><i class="menu-cursor" aria-hidden="true"></i><span>HOUSTON, TX</span></button><button type="button" class="city-row future" disabled><span>MINNEAPOLIS, MN</span><small>COMING SOON</small></button><button type="button" class="city-row future" disabled><span>LOS ANGELES, CA</span><small>COMING SOON</small></button></div><button id="menu-back" class="menu-back" type="button">‹ BACK</button></section>${utility}`;
  else panel.innerHTML=`<section class="opening-content briefing-content"><div class="opening-kicker">HOUSTON / 6:00 AM</div><h1>THE MORNING ROUTE</h1><div class="briefing-story"><p>The streetlights are still on.<br>ICE is out before sunrise. So are you.</p><p>Hit marked mailboxes before time runs out.<br>Grab paper bundles on the sidewalk.</p><dl class="briefing-controls"><div><dt>HOLD UP</dt><dd>Pedal</dd></div><div><dt>LEFT / RIGHT</dt><dd>Steer</dd></div><div><dt>A</dt><dd>Jump</dd></div><div><dt>B</dt><dd>Throw</dd></div></dl><p class="keyboard-help">KEYBOARD: ← → or A/D steer · ↑/W pedal · J/↓ jump · SPACE throw · P pause</p></div><button id="start" type="button" class="menu-primary" ${routeReady?"":"aria-busy='true'"}><i class="menu-cursor" aria-hidden="true"></i>START ROUTE</button><button id="menu-back" class="menu-back" type="button">BACK</button></section>${utility}`;
  get("sound-toggle").onclick=toggleSound;paintSound();
@@ -138,15 +138,16 @@ function setPaused() {
     audio.stop();
     clearInput();
     resetPanelStyle();
-    panel.innerHTML =
-      '<div class="eyebrow">ON THE CURB</div><h1>PAUSED</h1><p>Take a breather. Your route timer is stopped.</p><p class="small">D-pad: steer / hold up to pedal. A: jump. B: throw.</p><button id="resume">RESUME ▶</button><button id="return" class="secondary">RETURN TO TITLE</button>';
+    overlay.classList.add("opening-overlay");panel.classList.add("opening-panel");
+    panel.innerHTML = '<section class="opening-content pause-content"><h1>PAUSED</h1><button id="resume" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RESUME</button><button id="return" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RETURN TO TITLE</button></section>';
     overlay.classList.remove("hidden");
-    get("resume").onclick = setPaused;
-    get("return").onclick = showTitle;
+    get("resume").onclick=setPaused;
+    get("return").onclick=showTitle;
+    get<HTMLButtonElement>("resume").focus({preventScroll:true});
   } else if (sim.mode === "paused") {
     (document.activeElement as HTMLElement | null)?.blur();
     clearInput();
-    sim.pause();
+    sim.pause();resetPanelStyle();
     overlay.classList.add("hidden");
   }
   hud();
@@ -196,6 +197,7 @@ function menuFocus(delta:number){
  focusable[(i<0?0:(i+delta+focusable.length)%focusable.length)]?.focus({preventScroll:true});
 }
 window.addEventListener("keydown",e=>{
+ if(sim.mode==="paused"&&(e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();if(!e.repeat)menuFocus(e.key==="ArrowUp"?-1:1);return;}
  if(sim.mode==="title"){
   if(e.key==="Escape"){e.preventDefault();if(!e.repeat)menuBack();return;}
   if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();if(!e.repeat)menuFocus(e.key==="ArrowUp"?-1:1);return;}
@@ -278,6 +280,15 @@ function pollGamepad(){
    for(const role of held)padBlocked.add(role);
   }
  }else if(sim.mode==="paused"||sim.mode==="playing"){
+  if(sim.mode==="paused"){
+   if(edge("forward"))menuFocus(-1);
+   if(edge("down"))menuFocus(1);
+   if(edge("jump")){
+    const active=document.activeElement;
+    (active instanceof HTMLButtonElement&&panel.contains(active)?active:get<HTMLButtonElement>("resume")).click();
+    for(const role of held)padBlocked.add(role);
+   }else if(edge("throw")){setPaused();for(const role of held)padBlocked.add(role);}
+  }
   if(edge("pause")){setPaused();for(const role of held)padBlocked.add(role);}
   if(sim.mode==="playing")for(const role of ["left","right","forward","jump","throw"] as const){
     if(held.has(role)&&!padBlocked.has(role))controls.press("pad:"+role,role);else controls.release("pad:"+role);
