@@ -108,7 +108,7 @@ for(const [j,side] of (["left","right"] as const).entries()){
  }
 }
 export const EDGE_PROPS:EdgeProp[]=[];
-function propClear(at:number,x:number,kind:EdgeProp["kind"]){
+function propClear(at:number,x:number,kind:EdgeProp["kind"],denseOak=false){
  const side=sideOf(x);
  if(at<.3||at>149.3||!clearJunction(at,1.65)||RAILROAD_TIMES.some(r=>Math.abs(at-r)<2))return false;
  if(subscribers.some(s=>s.side===side&&Math.abs(s.at-at)<1.35))return false;
@@ -117,15 +117,15 @@ function propClear(at:number,x:number,kind:EdgeProp["kind"]){
  if(BUILDINGS.some(b=>Math.abs(b.x-x)<width(b)+20&&Math.abs(b.at-at)*90<depth(b)+18))return false;
  if(BUILDINGS.some(b=>landmarkIDs.has(b.id)&&sideOf(b.x)===side&&Math.abs(b.at-at)<(kind==="tree"?1.8:1.1)))return false;
  if(hazards.some(h=>h.kind!=="car"&&Math.abs(h.at-at)<.85&&Math.abs((h.x??[188,245,320,395,452][h.lane])-x)<45))return false;
- if(EDGE_PROPS.some(p=>sideOf(p.x)===side&&Math.abs(p.at-at)<(kind==="tree"&&p.kind==="tree"?.95:.58)))return false;
+ if(EDGE_PROPS.some(p=>sideOf(p.x)===side&&Math.abs(p.at-at)<(denseOak?(p.kind==="tree"?.62:.40):(kind==="tree"&&p.kind==="tree"?.95:.58))))return false;
  return true;
 }
-function plant(id:string,kind:EdgeProp["kind"],desired:number,x:number){
+function plant(id:string,kind:EdgeProp["kind"],desired:number,x:number,denseOak=false){
  let placed=false;
  // Deterministic nearest checked grass pocket; no random placement under a canopy.
  for(let i=0;i<=100&&!placed;i++)for(const sign of i===0?[0]:[-1,1]){
    const at=Math.round((desired+sign*i*.2)*100)/100;
-   if(propClear(at,x,kind)){EDGE_PROPS.push({id,at,x,kind,solid:true});placed=true;break;}
+   if(propClear(at,x,kind,denseOak)){EDGE_PROPS.push({id,at,x,kind,solid:true});placed=true;break;}
    if(placed)break;
  }
  return placed;
@@ -137,3 +137,10 @@ for(const p of ORIGINAL_PROPS.filter(p=>p.kind==="streetlamp"))plant(p.id,p.kind
 for(let i=0;i<14;i++){const left=i%2===1;plant("extended-lamp-"+i,"streetlamp",4+i*(142/14),left?141:499);}
 for(const p of ORIGINAL_PROPS.filter(p=>p.kind!=="tree"&&p.kind!=="streetlamp"))plant(p.id,p.kind,p.at*scale,p.x);
 for(let i=0;i<12;i++){const left=i%2===0;plant("extended-prop-"+i,i%2===0?"hydrant":"newsbox",6+i*11.8,left?148:492);}
+// Additional mature oaks in checked grass pockets. Plant after the original
+// props to preserve their positions, the delivery approach, and rail crossings.
+for(let i=0;i<30;i++){
+ const left=i%2===0,spread=i%3===0;
+ const x=left?(spread?137:128+(i%3)*10):(spread?503:512-(i%3)*10);
+ if(!plant("canopy-expansion-"+i,"tree",2+i*(145/29),x,true))throw Error("No safe tree pocket for "+i);
+}

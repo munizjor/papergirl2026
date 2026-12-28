@@ -6,7 +6,7 @@ test("extended route has 25 distinct deliveries, 20 apparent goal and 16-deliver
  assert.equal(new Set(HOUSTON_ROUTE.subscribers.map(x=>x.id)).size,25);
  assert.equal(DELIVERY_GOAL,20);assert.deepEqual(STORY_MILESTONES,{pace:5,horn:8,lights:13,stop:16});
  assert.ok(STARTING_PAPERS+HOUSTON_ROUTE.bundles.length*REFILL_YIELD>=25);
- assert.equal(BUILDINGS.length,122);assert.equal(EDGE_PROPS.length,106);
+ assert.equal(BUILDINGS.length,122);assert.equal(EDGE_PROPS.length,136);
 });
 test("rail crossings have independent protected approaches and warning sign pockets",()=>{
  assert.deepEqual(RAILROAD_CROSSINGS.map(x=>x.at),[50,102]);

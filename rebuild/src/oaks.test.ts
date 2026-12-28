@@ -16,7 +16,7 @@ test("five oak sprites are 10% wider than enlarged houses with stable trunk anch
 });
 test("oak trunk locations vary in spacing and remain in their existing playable yard lanes",()=>{
  const trees=EDGE_PROPS.filter(p=>p.kind==="tree");
- assert.equal(trees.length,42,"six more trees (22 total with hazards)");
+ assert.equal(trees.length,72,"30 new trees plus 42 existing yard trees");
  const positions=trees.sort((a,b)=>a.at-b.at);
  assert.ok(new Set(positions.slice(1).map((p,i)=>Math.round((p.at-positions[i].at)*100))).size>4);
  assert.ok(trees.every(p=>p.solid&&(p.x<320?p.x>=125&&p.x<=157:p.x>=483&&p.x<=515)));
@@ -39,7 +39,7 @@ test("roots near sidewalk are cropped and grounded while yard trees retain roots
 
 
 test("selected oaks overhang the asphalt without moving any trunk",()=>{
- assert.equal(STREET_CANOPY_IDS.length,13);
+ assert.equal(STREET_CANOPY_IDS.length,23);
  for(const id of STREET_CANOPY_IDS){
   const p=EDGE_PROPS.find(p=>p.id===id)!;
   assert.equal(p.kind,"tree");assert.ok(streetCanopy(id));
@@ -70,9 +70,9 @@ test("one broad oak covers half the street and every trunk stays out of the road
 });
 
 
-test("all 22 oaks match visible root footprints across every edition frame, including mirrored and cropped trees",()=>{
+test("all 74 oaks match visible root footprints across every edition frame, including mirrored and cropped trees",()=>{
  const trees=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...HOUSTON_ROUTE.hazards.filter(h=>h.kind==="tree").map(h=>({...h,x:h.x!}))];
- assert.equal(trees.length,44);
+ assert.equal(trees.length,74);
  for(const t of trees)for(let e=1;e<=5;e++){
   const y=315,v=oakVisual(t.id,t.x,e),r=oakRootBounds(t.id,t.x,y,e);
   assert.ok(r.left<t.x&&r.right>t.x, t.id);
@@ -82,5 +82,21 @@ test("all 22 oaks match visible root footprints across every edition frame, incl
   assert.ok(!oakRootOverlapsRider(t.id,t.x,y,e,r.left-12,rootY),t.id);
   assert.ok(!oakRootOverlapsRider(t.id,t.x,y,e,r.right+12,rootY),t.id);
   assert.ok(!oakRootOverlapsRider(t.id,t.x,y,e,t.x,y-v.height*.6),t.id);
+ }
+});
+
+test("30 new oaks have safe grounds and ten broad canopies reach the center of the road",()=>{
+ const trees=EDGE_PROPS.filter(p=>p.id.startsWith("canopy-expansion-"));
+ assert.equal(trees.length,30);
+ assert.equal(trees.filter(p=>streetCanopy(p.id)).length,10);
+ assert.equal(trees.filter(p=>p.x<320).length,15);
+ for(const p of trees)for(let e=1;e<=5;e++){
+  const v=oakVisual(p.id,p.x,e),r=oakRootBounds(p.id,p.x,315,e);
+  assert.ok(r.right<=201||r.left>=439, p.id+" root stays outside the street");
+  if(streetCanopy(p.id)){
+   const left=p.x-v.origin*v.width,right=left+v.width;
+   assert.ok(left<320&&right>320,p.id+" canopy reaches across the center");
+   assert.ok(!oakRootOverlapsRider(p.id,p.x,315,e,320,315-v.height*.6),p.id+" canopy is not solid");
+  }
  }
 });

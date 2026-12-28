@@ -753,7 +753,7 @@ class RouteScene extends Phaser.Scene {
     this.oakShadows.clear();
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
-      const visible=y>viewTop-95 && y<viewBottom+(p.tree?140:100);
+      const visible=y>viewTop-95 && y<viewBottom+(p.tree?Math.max(140,p.sprite.displayHeight+8):100);
       p.sprite.setY(Math.round(y)).setDepth(sceneryGroundDepth(y)).setVisible(visible);
       if(p.tree&&visible){this.styleOak(p.sprite,p.id,p.sprite.x,y);this.oakShadow(p.id,p.sprite.x,y);}
       const canopy=this.streetCanopies.get(p.id);

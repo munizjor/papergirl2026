@@ -8,15 +8,18 @@ export const GIANT_OAK_ID="prop-17-left";
 export const GIANT_OAK_WIDTH=220;
 // A few selected curbside oaks stretch toward the street. Their trunk
 // locations and collision footprints stay in the yard.
-export const STREET_CANOPY_IDS=["prop-0-left","prop-6-right","prop-9-right","prop-16-right","prop-17-left","prop-20-left","prop-36-right","prop-41-left","prop-45-right","prop-53-left","oak-extra-left-9","oak-extra-right-46","oak-extra-right-89"] as const;
+const EXPANDED_CANOPIES=Array.from({length:10},(_,i)=>"canopy-expansion-"+i*3);
+export const STREET_CANOPY_IDS=["prop-0-left","prop-6-right","prop-9-right","prop-16-right","prop-17-left","prop-20-left","prop-36-right","prop-41-left","prop-45-right","prop-53-left","oak-extra-left-9","oak-extra-right-46","oak-extra-right-89",...EXPANDED_CANOPIES] as const;
 export function streetCanopy(id:string){return (STREET_CANOPY_IDS as readonly string[]).includes(id);}
 
 export function oakVisual(id:string,x:number,edition:number){
  let hash=0;
  for(const ch of id)hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
- const giant=id===GIANT_OAK_ID;
- const frame=giant?1:(hash+Math.max(0,edition-1))%5;
- const width=giant?GIANT_OAK_WIDTH:OAK_WIDTH;
+ const giant=id===GIANT_OAK_ID, broad=EXPANDED_CANOPIES.includes(id);
+ const frame=giant||broad?1:(hash+Math.max(0,edition-1))%5;
+ // A native asymmetrical oak frame has its trunk near one edge, allowing
+ // a deep road canopy with roots safely on the grass.
+ const width=giant?GIANT_OAK_WIDTH:broad?260+(hash%3)*14:OAK_WIDTH;
  const trunk=TRUNK_X[frame],left=x<320;
  const flip=streetCanopy(id)?(left?trunk>.5:trunk<.5):(left?trunk<.5:trunk>.5);
  const origin=flip?1-trunk:trunk;
