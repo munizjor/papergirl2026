@@ -36,7 +36,7 @@ export class RecoveryTraffic{
  phase(id:string,motion:number){return motion-(this.tracks.get(id)?.delay??0);}
  shifted(id:string,p:TrafficPose){const s=this.tracks.get(id);return s?{...p,x:p.x+s.offset,angle:p.angle+s.steering}:p;}
  pose(e:TrackEntry,motion:number){return this.shifted(e.id,e.pose(this.phase(e.id,motion)));}
- step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null,railY:number|null=null,storyReservations:readonly {x:number;y:number}[]=[]){
+ step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null,railY:number|null=null,storyReservations:readonly {x:number;y:number}[]=[],railRiderX:number|null=null){
   // Evaluate each car's previous world position in the current camera frame.
   // Reserve accepted poses in a stable order; through traffic has priority
   // over crossing/merging cars. Following traffic yields rather than overlaps.
@@ -83,6 +83,13 @@ export class RecoveryTraffic{
    }
    let candidate={...raw,x:raw.x+offset,angle:raw.angle+steer};
    if(intersectsNew(candidate))freeze=true;
+   // A rider queued at the tracks has priority over same-direction traffic
+   // approaching from behind. Reserve an upright bicycle clearance (not the
+   // downed-rider detour); freeze the car's motion clock without changing lanes.
+   if(railRiderX!==null&&!wasOnRail&&prev.y>=PLAYER_LINE&&candidate.y<prev.y){
+    const b=bounds(candidate);
+    if(Math.abs(candidate.x-railRiderX)<b.w+10&&candidate.y-PLAYER_LINE<b.h+12)freeze=true;
+   }
    if(freeze){
      state.delay+=dt;
      candidate={...prevRaw,x:prevRaw.x+offset,angle:prevRaw.angle+steer};

@@ -116,7 +116,7 @@ export class Simulation {
     const engine=this.trainPoses()[0];
     return {...pose,x:engine?.x??pose.x,y:engine?.y??pose.y,visible:!!engine,warning:!!this.railroadWarning};
   }
-  private moveTraffic(dt:number,blocked:number|null,railY:number|null=null){
+  private moveTraffic(dt:number,blocked:number|null,railY:number|null=null,railRiderX:number|null=null){
     // No allocation or geometry changes on the untouched clean route.
     if(dt<=0)return;
     const entries:TrackEntry[]=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car").map(h=>({
@@ -128,7 +128,7 @@ export class Simulation {
         const p=editionHazardPose(h,phase);return {...p,y:p.y-(phase-this.time)*ROAD_SPEED,angle:p.angle*180/Math.PI,halfWidth:h.halfWidth,halfDepth:h.halfDepth};
       }});
     }
-    this.recoveryTraffic.step(entries,this.motionTime,dt,blocked,railY,this.convoy.filter(v=>v.y>this.viewTop-180&&v.y<this.viewBottom+220));
+    this.recoveryTraffic.step(entries,this.motionTime,dt,blocked,railY,[this.warning,...this.convoy].filter((v):v is StoryVehicle=>!!v&&v.y>this.viewTop-180&&v.y<this.viewBottom+220),railRiderX);
   }
   start(startingLives=NORMAL_LIVES) {
     // Each attempt begins the same authored route. Rotate the existing surprise
@@ -197,6 +197,9 @@ export class Simulation {
       if(this.recoveryPhase){
         const blockedX=this.x-11,blockedY=PLAYER_Y-11;
         min=Math.min(min,Math.max(Math.abs(v.x-blockedX)-35-SUV_WIDTH/2,Math.abs(y-blockedY)-24-SUV_LENGTH/2));
+      }
+      if(this.railroadWarning&&v.stage!=="stop"&&v.y>=PLAYER_Y&&y<v.y){
+        min=Math.min(min,Math.max(Math.abs(v.x-this.x)-SUV_WIDTH/2-10,y-PLAYER_Y-SUV_LENGTH/2-16));
       }
       for(const h of HOUSTON_ROUTE.hazards){
         if(h.kind!=="car")continue;
@@ -371,7 +374,7 @@ export class Simulation {
     if(this.railWaiting){
       this.elapsedReal+=dt;this.railTrafficClock+=dt;
       const rail=this.activeRail!,railY=railroadCrossingY(rail,this.time);
-      this.moveTraffic(dt,null,railY);
+      this.moveTraffic(dt,null,railY,this.x);
       if(this.railPreclear){
         // Narrative traffic already on the ballast must finish crossing too.
         for(const v of [this.warning,...this.convoy])if(v&&overlapsRailBed({x:v.x,y:v.y,angle:0,halfWidth:SUV_WIDTH/2,halfDepth:SUV_LENGTH/2},railY))v.y-=140*dt;
@@ -401,7 +404,7 @@ export class Simulation {
       return;
     }
     const advance=nextTime-this.time;this.time=nextTime;
-    const gate=this.railroadWarning;this.moveTraffic(advance,null,gate?railroadCrossingY(gate,this.time):null);
+    const gate=this.railroadWarning;this.moveTraffic(advance,null,gate?railroadCrossingY(gate,this.time):null,gate?this.x:null);
     this.invuln = Math.max(0, this.invuln - dt);
     this.reload = Math.max(0, this.reload - dt);
     this.jump = Math.max(0, this.jump - dt);
