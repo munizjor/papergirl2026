@@ -1,6 +1,6 @@
 import Phaser from "phaser";
 import "./styles.css";
-import { nextOpening, previousOpening, readSound, saveSound, hudTime, PAD_BUTTONS, type OpeningStage } from "./opening.ts";
+import { nextOpening, previousOpening, readSound, saveSound, hudTime, routeResultRows, PAD_BUTTONS, type OpeningStage } from "./opening.ts";
 import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
@@ -166,15 +166,13 @@ function editionBreak() {
  overlay.classList.remove("hidden");notice.textContent="";
 }
 function results() {
-  resetPanelStyle();
-  clearInput();
-  saveBest();
-  panel.innerHTML = `<div class="eyebrow">HOUSTON • EDITION ${sim.edition}</div><h1>ROUTE ENDED</h1><p><strong>${sim.totalDelivered} total deliveries · ${sim.score} points</strong></p><p>${sim.completedEditions} ${sim.completedEditions===1?"edition":"editions"} completed.</p><p class="small">Keep your distance from hazards or jump to avoid them. Best: ${best}. Pace: ${Math.round(sim.speedFactor*100)}%.</p><button id="retry">RIDE AGAIN ▶</button><button id="return" class="secondary">RETURN TO TITLE</button>`;
-  overlay.classList.remove("hidden");
-  get("retry").onclick = start;
-  get("return").onclick = showTitle;
-  notice.textContent = "";
-  hud();
+ resetPanelStyle();clearInput();saveBest();
+ overlay.classList.add("opening-overlay");panel.classList.add("opening-panel");
+ const rows=routeResultRows({edition:sim.edition,delivered:sim.delivered.size,totalDelivered:sim.totalDelivered,score:sim.score,completedEditions:sim.completedEditions,best,speedFactor:sim.speedFactor,goal:HOUSTON_ROUTE.subscribers.length});
+ panel.innerHTML=`<section class="opening-content pause-content results-content"><div class="opening-kicker">HOUSTON / EDITION ${sim.edition}</div><h1>ROUTE ENDED</h1><dl class="results-stats">${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><button id="retry" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RIDE AGAIN</button><button id="return" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RETURN TO TITLE</button></section>`;
+ overlay.classList.remove("hidden");
+ get("retry").onclick=start;get("return").onclick=showTitle;get<HTMLButtonElement>("retry").focus({preventScroll:true});
+ notice.textContent="";hud();
 }
 const map: Record<string, ControlRole> = {
   ArrowLeft: "left",
@@ -197,7 +195,7 @@ function menuFocus(delta:number){
  focusable[(i<0?0:(i+delta+focusable.length)%focusable.length)]?.focus({preventScroll:true});
 }
 window.addEventListener("keydown",e=>{
- if(sim.mode==="paused"&&(e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();if(!e.repeat)menuFocus(e.key==="ArrowUp"?-1:1);return;}
+ if((sim.mode==="paused"||sim.mode==="results")&&(e.key==="ArrowUp"||e.key==="ArrowDown")){e.preventDefault();if(!e.repeat)menuFocus(e.key==="ArrowUp"?-1:1);return;}
  if(sim.mode==="title"){
   if(e.key==="Escape"){e.preventDefault();if(!e.repeat)menuBack();return;}
   if(e.key==="ArrowUp"||e.key==="ArrowDown"){e.preventDefault();if(!e.repeat)menuFocus(e.key==="ArrowUp"?-1:1);return;}
@@ -277,6 +275,14 @@ function pollGamepad(){
   if(edge("jump")||edge("pause")){
    const active=document.activeElement;
    (active instanceof HTMLButtonElement&&panel.contains(active)?active:menuPrimary()).click();
+   for(const role of held)padBlocked.add(role);
+  }
+ }else if(sim.mode==="results"){
+  if(edge("forward"))menuFocus(-1);
+  if(edge("down"))menuFocus(1);
+  if(edge("jump")||edge("pause")){
+   const active=document.activeElement;
+   (active instanceof HTMLButtonElement&&panel.contains(active)?active:get<HTMLButtonElement>("retry")).click();
    for(const role of held)padBlocked.add(role);
   }
  }else if(sim.mode==="paused"||sim.mode==="playing"){

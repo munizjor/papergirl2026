@@ -20,6 +20,24 @@ rows={
 ',':[0,0,0,0,0,4,8],'.':[0,0,0,0,0,0,4],'-':[0,0,0,31,0,0,0],
 ' ':[0]*7,'‹':[0,2,4,8,4,2,0],'♥':[0,10,31,31,14,4,0],'♡':[0,10,21,17,10,4,0],
 'Ⅱ':[0,10,10,10,10,10,0],'▶':[0,16,24,28,24,16,0]}
+# Lowercase and instruction punctuation keep the entire briefing as true
+# selectable, accessible text rather than mixing the pixel and system faces.
+rows.update({
+ 'a':[0,0,14,1,15,17,15],'b':[16,16,30,17,17,17,30],'c':[0,0,14,17,16,17,14],
+ 'd':[1,1,15,17,17,17,15],'e':[0,0,14,17,31,16,14],'f':[6,9,8,28,8,8,8],
+ 'g':[0,0,15,17,15,1,14],'h':[16,16,30,17,17,17,17],'i':[4,0,12,4,4,4,14],
+ 'j':[2,0,6,2,2,18,12],'k':[16,16,18,20,24,20,18],'l':[12,4,4,4,4,4,14],
+ 'm':[0,0,26,21,21,21,21],'n':[0,0,30,17,17,17,17],'o':[0,0,14,17,17,17,14],
+ 'p':[0,30,17,17,30,16,16],'q':[0,15,17,17,15,1,1],'r':[0,0,22,25,16,16,16],
+ 's':[0,0,15,16,14,1,30],'t':[8,8,28,8,8,9,6],'u':[0,0,17,17,17,19,13],
+ 'v':[0,0,17,17,17,10,4],'w':[0,0,17,17,21,21,10],'x':[0,0,17,10,4,10,17],
+ 'y':[0,17,17,15,1,1,14],'z':[0,0,31,2,4,8,31],
+ '←':[0,4,8,31,8,4,0],'→':[0,4,2,31,2,4,0],'↑':[4,14,21,4,4,4,0],
+ '↓':[0,4,4,4,21,14,4],'·':[0,0,0,4,0,0,0],'•':[0,0,14,14,14,0,0],
+ '!':[4,4,4,4,4,0,4],'?':[14,17,1,2,4,0,4],'%':[17,2,4,8,16,17,0],
+ '(':[2,4,8,8,8,4,2],')':[8,4,2,2,2,4,8],'+':[0,4,4,31,4,4,0],
+ '—':[0,0,0,31,0,0,0],'’':[4,4,8,0,0,0,0],"'":[4,4,8,0,0,0,0],
+})
 font=FontBuilder(800,isTTF=True); names=['.notdef']+[f'u{ord(c):04X}' for c in rows];font.setupGlyphOrder(names)
 glyphs={};metrics={}
 def glyph(pattern):
@@ -52,4 +70,4 @@ for c,r in rows.items():
 font.setupGlyf(glyphs);font.setupHorizontalMetrics(metrics);font.setupHorizontalHeader(ascent=750,descent=-50)
 font.setupCharacterMap({ord(c):f'u{ord(c):04X}' for c in rows});font.setupNameTable({'familyName':'Papergirl Arcade','styleName':'Regular','uniqueFontIdentifier':'Papergirl Arcade 1','fullName':'Papergirl Arcade','psName':'PapergirlArcade'})
 font.setupOS2(sTypoAscender=750,sTypoDescender=-50,usWinAscent=750,usWinDescent=50);font.setupPost();font.font.flavor='woff'
-font.save(Path(__file__).resolve().parents[1]/'public/art/menu-arcade.woff')
+font.save(Path(__file__).resolve().parents[1]/'public/art/menu-arcade-v2.woff')
