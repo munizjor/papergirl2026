@@ -98,3 +98,23 @@ test("the Houston route pauses trash cans, dogs, cats and standalone flowerbeds;
  assert.ok(!EDGE_PROPS.some(p=>p.kind==="flowerbed"));
  for(const kind of ["car","mailbox","tree"])assert.ok(HOUSTON_ROUTE.hazards.some(h=>h.kind===kind),kind);
 });
+
+
+test("two crossbucks and one advance sign are planted in grass, outside the track bed",()=>{
+ const h=route.createEditionHazard("train"),signs=route.railroadSigns(h);
+ assert.equal(signs.length,3);
+ assert.equal(signs.filter(s=>s.kind==="crossbuck").length,2);
+ assert.equal(signs.filter(s=>s.kind==="warning").length,1);
+ for(const s of signs){
+   assert.ok(s.x<320?s.x+s.halfWidth<160:s.x-s.halfWidth>480,"entire face clears the sidewalk");
+   assert.equal(route.railroadSignY(s,s.at),315);
+   assert.ok(Math.abs(route.railroadSignY(s,s.at+.5)-360)<.0001);
+ }
+ const [advance,lower,upper]=signs;
+ assert.ok(advance.x>480&&lower.x>480&&upper.x<160);
+ assert.ok(advance.at<lower.at&&lower.at<h.at-33/90&&upper.at>h.at+33/90);
+ const yLower=route.railroadSignY(lower,h.at)-315,yUpper=route.railroadSignY(upper,h.at)-315;
+ assert.ok(yLower-lower.height>33&&yUpper<-33,"sign face and base outside ballast");
+ assert.equal(h.warningAt,h.at-4,"warning timing remains the original trigger");
+ assert.equal(route.railroadSigns(route.createEditionHazard("gullwing")).length,0);
+});

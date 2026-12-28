@@ -1,12 +1,11 @@
 import type Phaser from "phaser";
-import { railroadCrossingY, type EditionHazard } from "./route.ts";
+import { railroadCrossingY, railroadSigns, railroadSignY, type EditionHazard } from "./route.ts";
 
-/** Paint the rail corridor and its roadside advance warning in world coordinates. */
+/** Paint the unbroken rail corridor in world coordinates, including the sidewalks. */
 export function drawRailroad(g:Phaser.GameObjects.Graphics, hazard:EditionHazard, time:number, viewTop:number, viewBottom:number, width:number) {
   g.clear();
   if(hazard.kind!=="train") return;
   const y=Math.round(railroadCrossingY(hazard,time));
-  const warningY=Math.round(railroadCrossingY({...hazard,at:hazard.warningAt},time));
   if(y>=viewTop-36&&y<=viewBottom+36){
     // Gravel bed, timber sleepers, and double steel rails continue across the entire scene.
     g.fillStyle(0x494c48).fillRect(0,y-33,width,66);
@@ -25,28 +24,36 @@ export function drawRailroad(g:Phaser.GameObjects.Graphics, hazard:EditionHazard
       g.fillStyle(0xb7c1ba).fillRect(0,y+dy,width,4);
       g.fillStyle(0xe5dfd1).fillRect(0,y+dy,width,2);
     }
-    // Crossbuck signs at the actual crossing, immediately beside both curbs.
-    for(const x of [184,456]){
-      g.fillStyle(0x252c30).fillRect(x-2,y-42,4,42);
-      g.fillStyle(0x8d9290).fillRect(x-1,y-42,2,41);
-      g.lineStyle(7,0x273438).lineBetween(x-13,y-50,x+13,y-24).lineBetween(x+13,y-50,x-13,y-24);
-      g.lineStyle(4,0xf2e6c7).lineBetween(x-13,y-50,x+13,y-24).lineBetween(x+13,y-50,x-13,y-24);
-    }
   }
-  if(warningY>=viewTop-18&&warningY<=viewBottom+54){
-    const x=457, cy=warningY-29;
-    // The yellow circle with black R / X / R is the familiar railroad advance sign.
-    g.fillStyle(0x263233).fillRect(x-2,cy,4,30);
-    g.fillStyle(0x899493).fillRect(x-1,cy,2,29);
-    g.fillStyle(0x263233).fillCircle(x,cy,18);
-    g.fillStyle(0xf1cb63).fillCircle(x,cy,15);
-    g.lineStyle(3,0x263233).lineBetween(x-9,cy-9,x+9,cy+9).lineBetween(x+9,cy-9,x-9,cy+9);
-    for(const dx of [-12,8]){
-      // Tiny bitmap R glyphs, drawn sharply without scaled font antialiasing.
-      g.fillStyle(0x263233).fillRect(x+dx,cy-4,1,9).fillRect(x+dx,cy-4,4,1).fillRect(x+dx+3,cy-3,1,3).fillRect(x+dx,cy,4,1);
-      g.fillRect(x+dx+2,cy+1,1,2).fillRect(x+dx+3,cy+3,1,2);
-    }
+}
+
+/** Three roadside signs are separate scenery, not baked into the rail bed.
+ * The bottom of each post is the anchor; the bases never touch the road,
+ * sidewalk, or ties. Draw them above near-ground scenery for legibility. */
+export function drawRailroadSigns(g:Phaser.GameObjects.Graphics,hazard:EditionHazard,time:number,viewTop:number,viewBottom:number){
+ g.clear();
+ for(const sign of railroadSigns(hazard)){
+  const x=sign.x,y=Math.round(railroadSignY(sign,time));
+  if(y<viewTop-4||y>viewBottom+sign.height)continue;
+  g.fillStyle(0x23342d,.35).fillEllipse(x,y+1,17,6);
+  if(sign.kind==="crossbuck"){
+   g.fillStyle(0x252c30).fillRect(x-2,y-42,4,42);
+   g.fillStyle(0x8d9290).fillRect(x-1,y-42,2,41);
+   g.lineStyle(7,0x273438).lineBetween(x-13,y-50,x+13,y-24).lineBetween(x+13,y-50,x-13,y-24);
+   g.lineStyle(4,0xf2e6c7).lineBetween(x-13,y-50,x+13,y-24).lineBetween(x+13,y-50,x-13,y-24);
+  }else{
+   const cy=y-29;
+   g.fillStyle(0x263233).fillRect(x-2,cy,4,30);
+   g.fillStyle(0x899493).fillRect(x-1,cy,2,29);
+   g.fillStyle(0x263233).fillCircle(x,cy,18);
+   g.fillStyle(0xf1cb63).fillCircle(x,cy,15);
+   g.lineStyle(3,0x263233).lineBetween(x-9,cy-9,x+9,cy+9).lineBetween(x+9,cy-9,x-9,cy+9);
+   for(const dx of [-12,8]){
+     g.fillStyle(0x263233).fillRect(x+dx,cy-4,1,9).fillRect(x+dx,cy-4,4,1).fillRect(x+dx+3,cy-3,1,3).fillRect(x+dx,cy,4,1);
+     g.fillRect(x+dx+2,cy+1,1,2).fillRect(x+dx+3,cy+3,1,2);
+   }
   }
+ }
 }
 
 import { TRAIN_SCALE, type TrainPose } from "./train.ts";

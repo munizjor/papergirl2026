@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import "./styles.css";
 import { TitleAudio, type MusicCue } from "./title-audio.ts";
-import { drawRailroad, drawFreightCars } from "./railroad.ts";
+import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
@@ -259,6 +259,7 @@ class RouteScene extends Phaser.Scene {
   private lots!: Phaser.GameObjects.Graphics;
   private junctionMarkings!: Phaser.GameObjects.Graphics;
   private railroad!: Phaser.GameObjects.Graphics;
+  private railroadSigns!:Phaser.GameObjects.Graphics;
   private freight!: Phaser.GameObjects.Graphics;
   private plantedFoot!: Phaser.GameObjects.Graphics;
   private lastRailWaiting=false;
@@ -406,6 +407,7 @@ class RouteScene extends Phaser.Scene {
     }
     this.junctionMarkings=this.add.graphics().setDepth(.8);
     this.railroad=this.add.graphics().setDepth(.9);
+    this.railroadSigns=this.add.graphics().setDepth(3.2);
     this.marker = this.add.graphics().setDepth(9.05);
     const banner = this.add
       .text(12, 8, "06:00 AM  /  HOUSTON", {
@@ -681,7 +683,7 @@ class RouteScene extends Phaser.Scene {
         this.junctionMarkings.fillRect(449,yy,18,9);
       }
     }
-    if(sim.mode==="title")this.railroad.clear();else drawRailroad(this.railroad,sim.editionHazard,t,viewTop,viewBottom,W);
+    if(sim.mode==="title"){this.railroad.clear();this.railroadSigns.clear();}else{drawRailroad(this.railroad,sim.editionHazard,t,viewTop,viewBottom,W);drawRailroadSigns(this.railroadSigns,sim.editionHazard,t,viewTop,viewBottom);}
     this.oakShadows.clear();
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;

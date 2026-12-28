@@ -202,6 +202,19 @@ export function createEditionHazard(kind:EditionHazardKind):EditionHazard{
 export function railroadCrossingY(h:EditionHazard,time:number){
  return 315+(time-h.at)*90;
 }
+export type RailroadSign={id:string;kind:"crossbuck"|"warning";x:number;at:number;halfWidth:number;height:number};
+/** Exactly two opposite grass approaches and one earlier right-side warning.
+ * Positions are post-bottom anchors relative to the same crossing as the
+ * train and rails; the hazard warning and automatic stop timing are unchanged. */
+export function railroadSigns(h:EditionHazard):RailroadSign[]{
+ if(h.kind!=="train")return [];
+ return [
+  {id:"rail-advance-right",kind:"warning",x:505,at:h.at-6.35,halfWidth:18,height:47},
+  {id:"rail-crossbuck-lower-right",kind:"crossbuck",x:509,at:h.at-88/90,halfWidth:17,height:50},
+  {id:"rail-crossbuck-upper-left",kind:"crossbuck",x:140,at:h.at+42/90,halfWidth:17,height:50},
+ ];
+}
+export function railroadSignY(sign:RailroadSign,time:number){return 315+(time-sign.at)*90;}
 export function editionHazardPose(h:EditionHazard,time:number){
  const k=time-h.at, visible=Math.abs(k)<3.1, warning=time>=h.warningAt&&k<.5;
  let x=320,y=315+k*100,angle=Math.PI,altitude=0;
