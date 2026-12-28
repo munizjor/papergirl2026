@@ -601,9 +601,13 @@ body.edition-interstitial .shell {padding:0;gap:0;}
  right:1.05%;bottom:0;top:auto;padding:4px;font-size:clamp(10px,1.2vw,16px);min-height:44px;
 }
 @media (max-width:700px) and (orientation:portrait){
- .opening-panel:has(.opening-title){--title-cyan:#01b9f3;}
+ /* Fill the usable phone width while preserving the artwork's aspect ratio.
+    When the browser leaves less vertical space, crop only the lower papers;
+    keep the title, original controls, and year mask anchored to the artwork. */
+ .opening-panel:has(.opening-title){--title-cyan:#01b9f3;height:100%;overflow:hidden;}
+ .opening-title {display:flex;flex-direction:column;justify-content:safe center;align-items:center;overflow:hidden;}
  .opening-title .title-frame {
-  width:min(100%,calc((100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)) * .461538));
+  width:100%;flex:none;
   aspect-ratio:852/1846;margin:0;
  }
  .title-original-start {left:51.8%;top:26.1%;width:43.8%;height:2.4%;}
