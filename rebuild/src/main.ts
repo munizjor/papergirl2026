@@ -1,3 +1,5 @@
+import {HeronFlock,type HeronContext,type HeronPerch,type PerchKind} from "./herons.ts";
+import {localPerch,leafCropForOak} from "./heron-perches.ts";
 import {beniVisual,BENI_VISIBLE_HEIGHT} from "./beni-art.ts";
 import {chooseBubbleBox,type Rect} from "./beni.ts";
 import {REPAIR_COLORS} from "./repair-kit.ts";
@@ -350,6 +352,57 @@ class RouteScene extends Phaser.Scene {
   }
   private scenery: { sprite: Phaser.GameObjects.Image; at: number; building: Building; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
   private buildingEdition = 0;
+  private herons=new HeronFlock();
+  private heronElapsed=0;
+  private heronSprites:Phaser.GameObjects.Image[]=[];
+  private heronLeaves:Phaser.GameObjects.Image[]=[];
+  private drawHerons(viewTop:number,viewBottom:number,viewWidth:number,lit:boolean){
+    const live=sim.mode==="playing"||sim.mode==="paused";
+    const elapsed=sim.elapsedReal, dt=sim.mode==="playing"?Math.min(.12,Math.max(0,elapsed-this.heronElapsed)):0;
+    this.heronElapsed=elapsed;
+    if(!live){for(const o of [...this.heronSprites,...this.heronLeaves])o.setVisible(false);return;}
+    const hosts=new Map<string,Phaser.GameObjects.Image>(),perches:HeronPerch[]=[];
+    const add=(id:string,kind:PerchKind,sprite:Phaser.GameObjects.Image)=>{
+      if(!sprite.visible)return;
+      const p=localPerch(id,kind,{x:sprite.x,y:sprite.y,displayWidth:sprite.displayWidth,displayHeight:sprite.displayHeight,originX:sprite.originX,originY:sprite.originY,frame:Number(sprite.frame.name)});
+      if(p){hosts.set(id,sprite);perches.push(p);}
+    };
+    for(const p of this.props){if(p.tree)add(p.id,"tree",p.sprite);else if(p.sprite.texture.key==="dawn-streetlights")add(p.id,"lamp",p.sprite);}
+    for(const h of HOUSTON_ROUTE.hazards)if(h.kind==="tree")add(h.id,"tree",this.hazards.get(h.id)!.sprite);
+    for(const p of this.scenery)if(p.sprite.texture.key==="houston-buildings")add(p.building.id,"roof",p.sprite);
+    for(const [id,p] of this.houses)add(id,"roof",p.house);
+    const avoid:{x:number;y:number;w:number;h:number}[]=[];
+    const available=sim.available();
+    for(const [id,a] of this.houses)if(a.tag.visible&&!sim.delivered.has(id))avoid.push({x:a.tag.x-15,y:a.tag.y-15,w:30,h:30});
+    if(available){const x=available.setback?(available.side==="left"?153:487):(available.side==="left"?201:439);avoid.push({x:x-24,y:sim.y(available.at)-50,w:48,h:75});}
+    if(sim.railroadWarning){const y=railroadCrossingY(sim.railroadWarning,sim.time);avoid.push({x:0,y:y-40,w:640,h:80});}
+    if(sim.storyApproaching)avoid.push({x:260,y:PLAYER_Y-160,w:120,h:270});
+    // Keep the decorative birds clear of player, active delivery marker and
+    // the HUD/notice. Their rendering is below game cue layers, never collidable.
+    avoid.push({x:sim.x-20,y:PLAYER_Y-45,w:40,h:56});
+    const ctx:HeronContext={bounds:{left:cameraLeft,right:cameraLeft+viewWidth,top:viewTop,bottom:viewBottom},perches,scrollSpeed:sim.railWaiting||sim.recoveryPhase?0:sim.speedFactor*ROAD_SPEED,spawning:sim.mode==="playing"&&!sim.railWaiting&&!sim.recoveryPhase&&!sim.storyApproaching,avoid};
+    if(dt>0)this.herons.step(dt,ctx);
+    const poses=this.herons.poses(ctx);
+    for(let i=0;i<this.heronSprites.length;i++){
+      const sprite=this.heronSprites[i],leaf=this.heronLeaves[i],pose=poses[i];
+      sprite.setVisible(!!pose?.visible);leaf.setVisible(false);
+      if(!pose||!pose.visible)continue;
+      const perched=pose.frame==="perch",host=pose.perchId?hosts.get(pose.perchId):undefined;
+      sprite.setTexture("tito-heron-"+pose.frame).setOrigin(.5,perched?29/30:.5).setScale(.5)
+        .setFlipX(pose.direction===1).setPosition(Math.round(pose.x),Math.round(pose.y)).setDepth(pose.depth).clearTint();
+      if(perched&&pose.perchKind==="tree"&&host){
+        const frame=Number(host.frame.name),crop=leafCropForOak(frame);
+        if(crop){
+          // A tiny patch of original foreground leaves covers the bird edge.
+          // Keep the branch itself in the unchanged tree sprite.
+          leaf.setTexture("houston-oaks",frame).setOrigin(host.originX,host.originY)
+            .setDisplaySize(host.displayWidth,host.displayHeight).setPosition(host.x,host.y)
+            .setCrop(crop.x,crop.y,crop.w,crop.h).setDepth(pose.depth+.00001).setVisible(true);
+          if(lit)leaf.setTint(DAWN.ambient);else leaf.clearTint();
+        }
+      }
+    }
+  }
   private drawBeni(viewTop:number,viewBottom:number,viewWidth:number,altitude:number){
     const p=sim.beni.pose(sim.time*ROAD_SPEED),bubble=get("beni-bubble"),stage=document.querySelector<HTMLElement>(".stage")!;
     const live=sim.mode==="playing"||sim.mode==="paused";
@@ -470,6 +523,7 @@ class RouteScene extends Phaser.Scene {
     for(const phase of ["fall","down","getup"])this.load.image("tito-rider-"+phase,artBase+"tito-rider-"+phase+".png");
     this.load.image("tito-dropped-paper",artBase+"tito-dropped-paper.png");
     for(const phase of ["foot","push","glide","stopped"])this.load.image("tito-beni-"+phase,artBase+"tito-beni-"+phase+".png");
+    for(const phase of ["up","out","down","perch"])this.load.image("tito-heron-"+phase,artBase+"tito-heron-"+phase+".png");
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -591,6 +645,9 @@ class RouteScene extends Phaser.Scene {
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
     this.freight=this.add.graphics().setDepth(5.4);
     this.repairCase=this.add.graphics().setDepth(5.15).setVisible(false);
+    this.heronSprites=Array.from({length:2},()=>this.add.image(0,0,"tito-heron-up").setOrigin(.5).setScale(.5).setDepth(8.92).setVisible(false));
+    this.heronLeaves=Array.from({length:2},()=>this.add.image(0,0,"houston-oaks",0).setVisible(false));
+    for(const phase of ["up","out","down","perch"])this.textures.get("tito-heron-"+phase).setFilter(Phaser.Textures.FilterMode.NEAREST);
     const beniInit=beniVisual("foot");this.beniSprite=this.add.image(459,0,"tito-beni-foot").setOrigin(beniInit.originX,beniInit.originY).setDisplaySize(beniInit.width,beniInit.height).setDepth(7.2).setVisible(false);
     for (const b of HOUSTON_ROUTE.bundles)
       this.bundles.push(this.add.image(b.x,0,"refill-bundle").setOrigin(.5,.5).setDepth(3));
@@ -619,7 +676,7 @@ class RouteScene extends Phaser.Scene {
       sim.mode === "playing" &&
       (this.lastMode === "title" || this.lastMode === "results")
     ) {
-      this.noticeUntil = 0;this.repairToastUntil=0;
+      this.noticeUntil = 0;this.repairToastUntil=0;this.herons.reset();this.heronElapsed=0;
       this.toss = 0;
       this.accumulator = 0;
       this.paper.setVisible(false);
@@ -937,6 +994,7 @@ class RouteScene extends Phaser.Scene {
       this.fallenPapers[i].setPosition(Math.round(x),Math.round(y)).setAngle(age*28)
         .setVisible(sim.mode!=="title"&&y>viewTop-12&&y<viewBottom+12);
     }
+    this.drawHerons(viewTop,viewBottom,viewWidth,lit);
     this.drawBeni(viewTop,viewBottom,viewWidth,altitude);
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
