@@ -875,7 +875,7 @@ class RouteScene extends Phaser.Scene {
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
     const railWarning=!!sim.railroadWarning&&sim.mode!=="title";
     const airborneWarning=["ufo","birds","plane","helicopter","balloon"].includes(surprise.kind);
-    this.specialWarning.setVisible(railWarning||(airborneWarning&&specialVisible&&special.warning))
+    this.specialWarning.setVisible(!railWarning&&airborneWarning&&specialVisible&&special.warning)
       .setFontSize(railWarning?15:9).setText(railWarning?(waiting?"TRAIN PASSING • WAIT":"RAILROAD CROSSING AHEAD!"):surprise.name.toUpperCase()+"!")
       .setPosition(railWarning?cameraLeft+viewWidth/2:Math.max(cameraLeft+100,Math.min(cameraLeft+viewWidth-100,special.x)),railWarning?Math.max(viewTop+40,Math.min(viewBottom-50,railroadCrossingY(sim.railroadWarning!,t)-65)):Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
