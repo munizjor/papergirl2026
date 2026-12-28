@@ -9,9 +9,9 @@ export type {Building,EdgeProp,Subscriber,Hazard,Intersection,RefillBundle,Editi
 export {editionHazardPose,railroadCrossingY,railroadSignY,refillBundleY,BUNDLE_PICKUP_HALF_WIDTH,BUNDLE_PICKUP_HALF_DEPTH,subscriberX,BUILDING_SCALE_INCREASE} from "./route.ts";
 import { subscriberX } from "./route.ts";
 
-// Limit Houston retries to approved vehicle designs and the existing non-vehicle bird hazard.
+// Limit Houston retries to approved vehicle designs. Ambient herons remain non-colliding scenery.
 // The legacy 15-item catalog remains available for other routes, not Houston.
-export const EDITION_HAZARDS:readonly EditionHazardKind[]=["train","gullwing","birds"];
+export const EDITION_HAZARDS:readonly EditionHazardKind[]=["train","gullwing"];
 
 export const DELIVERY_GOAL=20, STARTING_PAPERS=16, PAPER_CAPACITY=24, REFILL_YIELD=3;
 // The advertised objective is intentionally unattainable: the narrative interrupts the route on the 16th confirmed delivery.

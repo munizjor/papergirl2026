@@ -241,17 +241,17 @@ test("fresh route and every retry contain two railway crossings",()=>{
  }
 });
 
-test("Houston retries never spawn unapproved road or aerial vehicles",()=>{
- const allowed=["train","gullwing","birds"];
+test("Houston retries never spawn unapproved vehicles or harmful swooping birds",()=>{
+ const allowed=["train","gullwing"];
  for(const seed of [0,.42,.99]){
   const s=new Simulation(()=>seed),seen=[];
   for(let i=0;i<31;i++){s.start();seen.push(s.editionHazard.kind);
-   assert.ok(allowed.includes(s.editionHazard.kind),"Unexpected vehicle: "+s.editionHazard.kind);
+   assert.ok(allowed.includes(s.editionHazard.kind),"Unexpected encounter: "+s.editionHazard.kind);
    assert.equal(s.score,0);assert.equal(s.lives,5);assert.equal(s.papers,16);
    s.time=149.99;s.score=100;s.tick(STEP,idle);assert.equal(s.mode,"results");
   }
-  assert.deepEqual(seen.slice(0,3),allowed);
-  for(let i=0;i+3<=seen.length;i+=3)assert.equal(new Set(seen.slice(i,i+3)).size,3);
+  assert.deepEqual(seen.slice(0,allowed.length),allowed);
+  for(let i=0;i+allowed.length<=seen.length;i+=allowed.length)assert.equal(new Set(seen.slice(i,i+allowed.length)).size,allowed.length);
   for(let i=1;i<seen.length;i++)assert.notEqual(seen[i-1],seen[i]);
  }
 });

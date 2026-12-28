@@ -100,7 +100,7 @@ test("ground-footprint route audit finds no contacts with authored scenery or ap
  const {Simulation,STEP}=await import("./sim.ts"),{beniOverlapsObstacle}=await import("./beni.ts");
  for(const boost of [false,true])for(const seed of [0,.42,.99]){
   const s=new Simulation(()=>seed);s.start();s.invuln=100;s.setStoryViewport(-335,641);
-  for(let i=0;i<6000;i++){
+  for(let i=0;i<12000&&s.mode==="playing";i++){
    s.tick(STEP,{left:false,right:false,throw:false,jump:false,forward:boost});
    const p=s.beni.pose(s.time*90);
    if(p)assert.ok(!beniOverlapsObstacle(p,s.beniObstacles()),JSON.stringify({seed,boost,time:s.time,p}));
@@ -118,4 +118,28 @@ test("cross traffic holds Beni at stop line until the crossing clears, without c
  assert.ok(Math.abs(b.pose(p)!.world-before.world)<1);
  for(let i=0;i<240;i++){p+=90*DT;b.step(DT,state(p));}
  assert.ok(b.pose(p)!.world>20.8*90+60);
+});
+
+test("Beni returns after first crossing, waits at second, and leaves for good",async()=>{
+ const {Simulation,STEP}=await import("./sim.ts");const idle={left:false,right:false,throw:false,jump:false};
+ for(const [boost,bottom,seed] of [[false,641,.42],[true,641,.42],[false,440,0],[true,440,0]] as const){
+  const s=new Simulation(()=>seed);s.start();s.invuln=100;s.setStoryViewport(-335,bottom);
+  let afterFirst=false,goneAt:number|null=null,returnedAt:number|null=null,secondStopped=false,secondHeart=false,secondRolling=false,done=false;
+  const secondSpeech:string[]=[];let lastSpeech:string|null=null;
+  for(let i=0;i<12000&&s.mode==="playing";i++){
+   s.tick(STEP,{...idle,forward:boost});const q=s.beni.pose(s.time*90),visible=!!q&&q.y<bottom+40&&q.y>-370;
+   if(s.completedCrossings===1&&visible&&goneAt===null)afterFirst=true;
+   if(afterFirst&&!visible&&goneAt===null)goneAt=s.elapsedReal;
+   if(goneAt!==null&&visible&&returnedAt===null&&s.completedCrossings===1)returnedAt=s.elapsedReal;
+   if(returnedAt!==null&&visible&&s.completedCrossings===1&&q?.speech&&q.speech!==lastSpeech){secondSpeech.push(q.speech);lastSpeech=q.speech;}
+   if(s.railWaiting&&s.railroadWarning?.at===102&&visible&&q?.frame==="stopped"){secondStopped=true;if(q.speech==="♥")secondHeart=true;}
+   if(s.completedCrossings===2&&visible&&q&&q.speed>10)secondRolling=true;
+   if(s.completedCrossings===2&&s.beni.status==="done"){done=true;break;}
+  }
+  const detail=JSON.stringify({boost,bottom,seed,afterFirst,goneAt,returnedAt,secondStopped,secondHeart,secondRolling,done,secondSpeech});
+  assert.ok(afterFirst&&goneAt!==null&&returnedAt!==null,detail);
+  assert.ok(returnedAt-goneAt>=12&&returnedAt-goneAt<=20,detail);
+  assert.ok(secondStopped&&secondHeart&&secondRolling&&done,detail);
+  assert.deepEqual(secondSpeech,["Hi paper girl!","Hi Beni!","♥"],detail);
+ }
 });

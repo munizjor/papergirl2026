@@ -1,4 +1,4 @@
-/** One entirely cosmetic scooter cameo, driven by the same active fixed-step
+/** Entirely cosmetic scooter cameos, driven by the same active fixed-step
  * route clock. The NPC never enters simulation collision or scoring sets. */
 import {HOUSTON_ROUTE,EDGE_PROPS,BUILDINGS,INTERSECTIONS,RAILROAD_CROSSINGS,protectedRoad} from "./extended-route.ts";
 import {oakRootBounds} from "./oaks.ts";
@@ -44,10 +44,11 @@ export class BeniCameo{
  private active=0;private world=0;private x=459;private speed=0;
  private exitRate=45;private phaseElapsed=0;private deferred=0;private cycle=0;private fit=true;
  private stoppedRail:number|null=null;private previousRail:number|null=null;private firstRailDone=false;
+ private secondPending=false;private secondRailDone=false;private secondApproaching=false;private secondGreetingShown=false;private secondDelay:number|null=null;
  private junctions=new Set<string>();private stopJunction:string|null=null;private junctionWait=0;private heartShown=false;private heartTime=0;private afterRail=0;
- reset(){this.status="scheduled";this.exitRate=45;this.active=0;this.world=0;this.x=459;this.speed=0;this.phaseElapsed=0;this.deferred=0;this.cycle=0;this.fit=true;this.stoppedRail=null;this.previousRail=null;this.firstRailDone=false;this.junctions.clear();this.stopJunction=null;this.junctionWait=0;this.heartShown=false;this.heartTime=0;this.afterRail=0;}
+ reset(){this.status="scheduled";this.exitRate=45;this.active=0;this.world=0;this.x=459;this.speed=0;this.phaseElapsed=0;this.deferred=0;this.cycle=0;this.fit=true;this.stoppedRail=null;this.previousRail=null;this.firstRailDone=false;this.secondPending=false;this.secondRailDone=false;this.secondApproaching=false;this.secondGreetingShown=false;this.secondDelay=null;this.junctions.clear();this.stopJunction=null;this.junctionWait=0;this.heartShown=false;this.heartTime=0;this.afterRail=0;}
  cancel(){this.status="done";this.heartTime=0;this.stoppedRail=null;}
- interrupt(){this.heartTime=0;if(["entry","greeting","gap","reply","companion"].includes(this.status)&&!this.firstRailDone)this.enterStage("exit");}
+ interrupt(){this.heartTime=0;if(["entry","greeting","gap","reply","companion"].includes(this.status)&&!this.firstRailDone)this.enterStage("exit");else if(this.secondApproaching&&["greeting","gap","reply"].includes(this.status)){this.secondGreetingShown=true;this.enterStage("rail-return");}}
  setSpeechFits(fits:boolean){this.fit=fits;}
  private enterStage(stage:Stage){if(stage==="exit")this.exitRate=Math.max(25,this.speed-45);this.status=stage;this.phaseElapsed=0;this.deferred=0;this.fit=true;}
  pose(progress:number):BeniPose|null{
@@ -58,7 +59,7 @@ export class BeniCameo{
  }
  step(dt:number,i:BeniInput){
   if(!i.enabled){this.cancel();return;}if(this.status==="done")return;
-  const firstRail=RAILROAD_CROSSINGS[0].at;
+  const [firstRail,secondRail]=RAILROAD_CROSSINGS.map(r=>r.at);
   if(i.interrupted)this.interrupt();
   if(i.waitingRail===null)this.active+=dt;
   if(this.status==="scheduled"){
@@ -78,13 +79,25 @@ export class BeniCameo{
   // re-greet. Even a boosted rider leaves 14 route seconds of approach.
   if(!this.firstRailDone&&(this.status==="behind"||this.status==="exit")&&(i.progress>=((firstRail-14)*ROAD)||i.waitingRail===firstRail))this.enterStage("rail-return");
   if(this.previousRail===firstRail&&i.waitingRail!==firstRail){
-   this.firstRailDone=true;this.stoppedRail=null;this.heartTime=0;this.afterRail=1.5;this.cycle=.12;
+   this.firstRailDone=true;this.secondPending=true;this.stoppedRail=null;this.heartShown=false;this.heartTime=0;this.afterRail=1.5;this.cycle=.12;
+   this.enterStage("companion");this.phaseElapsed=2;
+  }else if(this.previousRail===secondRail&&i.waitingRail!==secondRail&&this.secondPending){
+   this.secondRailDone=true;this.secondPending=false;this.secondApproaching=false;this.secondDelay=null;this.stoppedRail=null;this.heartTime=0;this.afterRail=1.5;this.cycle=.12;
    this.enterStage("companion");this.phaseElapsed=2;
   }else if(this.stoppedRail!==null&&i.waitingRail!==this.stoppedRail){
    this.stoppedRail=null;this.heartTime=0;this.afterRail=1.5;this.cycle=.12;
    if(this.status==="exit")this.enterStage("companion");
   }
   this.previousRail=i.waitingRail;
+  // After leaving the first crossing, keep the same scooter moving offscreen.
+  // Resume the approach after roughly fifteen active seconds (or sooner if
+  // boost would otherwise leave insufficient time to reach the second rail).
+  if(this.secondPending&&this.status==="behind"&&this.secondDelay!==null){
+   if(i.waitingRail===null)this.secondDelay=Math.max(0,this.secondDelay-dt);
+   if(this.secondDelay<=0||i.progress>=(secondRail-14)*ROAD||i.waitingRail===secondRail){
+    this.secondDelay=null;this.secondApproaching=true;this.enterStage("rail-return");
+   }
+  }
   // Pure test or skipped crossing: no later railroad cameo.
   if(!this.firstRailDone&&i.progress>(firstRail+1.5)*ROAD&&i.waitingRail===null){this.firstRailDone=true;if(["behind","rail-return"].includes(this.status))this.enterStage("exit");}
   if(this.heartTime>0&&this.fit)this.heartTime=Math.max(0,this.heartTime-dt);
@@ -129,6 +142,9 @@ export class BeniCameo{
 
   const y=PLAYER+i.progress-this.world,visible=y>i.viewTop+32&&y<i.viewBottom-6;
   if(this.status==="entry"&&!i.interrupted&&visible&&Math.abs(y-PLAYER)<75)this.enterStage("greeting");
+  if(this.status==="rail-return"&&this.secondApproaching&&!this.secondGreetingShown&&!i.interrupted&&i.waitingRail===null&&visible&&Math.abs(y-PLAYER)<75){
+   this.secondGreetingShown=true;this.enterStage("greeting");
+  }
   if(this.status==="greeting"||this.status==="reply"){
    if(this.fit)this.phaseElapsed+=dt;else this.deferred+=dt;
    if(this.phaseElapsed+1e-8>=1.3||this.deferred>=.8)this.enterStage(this.status==="greeting"?"gap":"companion");
@@ -136,12 +152,16 @@ export class BeniCameo{
    this.phaseElapsed+=dt;if(this.phaseElapsed+1e-8>=.2)this.enterStage("reply");
   }else if(this.status==="companion"&&this.stoppedRail===null&&i.waitingRail===null){
    this.phaseElapsed+=dt;if(this.afterRail>0)this.afterRail=Math.max(0,this.afterRail-dt);
-   if(this.phaseElapsed+1e-8>=3.5&&this.afterRail<=0)this.enterStage("exit");
+   if(this.phaseElapsed+1e-8>=3.5&&this.afterRail<=0&&!this.secondApproaching)this.enterStage("exit");
   }
   if(this.stoppedRail!==null&&visible&&i.waitingRail===this.stoppedRail&&i.trainPassing!==false&&!this.heartShown&&["companion","exit","rail-return","behind"].includes(this.status)){
    this.heartShown=true;this.heartTime=1.2;
   }
-  if(this.status==="exit"&&this.stoppedRail===null&&y>i.viewBottom+55){if(this.firstRailDone)this.cancel();else this.enterStage("behind");}
+  if(this.status==="exit"&&this.stoppedRail===null&&y>i.viewBottom+55){
+   if(this.secondPending&&!this.secondRailDone){this.secondDelay=15;this.enterStage("behind");}
+   else if(this.firstRailDone)this.cancel();
+   else this.enterStage("behind");
+  }
  }
 }
 
