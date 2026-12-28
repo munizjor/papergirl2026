@@ -1,0 +1,208 @@
+"""Original transparent 16-bit themed special-hazard pixel sprites.
+Pillow required; regenerate from rebuild with python tools/make_edition_art.py.
+Sprites are centered, longitudinal vehicles face up. Ground shadows use an
+offset semi-transparent ellipse; flying-object shadows are rendered in game.
+"""
+from pathlib import Path
+from PIL import Image, ImageDraw, ImageFont
+OUT=Path(__file__).resolve().parent.parent/'public'/'art'
+INK='#142635'; TIRE='#29313c'; HI='#fff0c7'; GLASS='#6d9eb2'; SKY='#9cc6c9'; SHADOW=(12,27,34,105)
+def new(w,h):
+    im=Image.new('RGBA',(w,h)); return im,ImageDraw.Draw(im)
+def poly(d,pts,col,outline=None):d.polygon(pts,fill=col,outline=outline)
+def rect(d,box,col,outline=None):d.rectangle(box,fill=col,outline=outline)
+def line(d,pts,col,w=1):d.line(pts,fill=col,width=w)
+def ellipse(d,box,col,outline=None):d.ellipse(box,fill=col,outline=outline)
+def finish(im,key):im.save(OUT/f'edition-{key}.png')
+def vehicle(w,h,body,light,dark,hood=13,roof=18,long=False):
+    im,d=new(w,h);cx=w//2; l=5;r=w-6;t=3;b=h-5
+    ellipse(d,(4,h-13,w-2,h-2),SHADOW)
+    for a in [t+8,b-12]:
+        rect(d,(l-3,a,l+4,a+9),TIRE,INK);rect(d,(r-4,a,r+3,a+9),TIRE,INK)
+        line(d,[(l-2,a+2),(l-2,a+6)],'#657077');line(d,[(r+2,a+2),(r+2,a+6)],'#657077')
+    poly(d,[(l,t+6),(l+6,t),(r-6,t),(r,t+6),(r,b-3),(r-5,b),(l+5,b),(l,b-3)],body,INK)
+    line(d,[(l+2,t+7),(l+2,b-5)],light,2)
+    line(d,[(r-2,t+7),(r-2,b-5)],dark,2)
+    rect(d,(l+4,t+4,r-4,t+hood-1),light)
+    poly(d,[(l+4,t+hood),(r-4,t+hood),(r-6,t+hood+9),(l+6,t+hood+9)],GLASS,INK)
+    line(d,[(l+5,t+hood+1),(r-5,t+hood+1)],SKY)
+    rect(d,(l+5,t+hood+11,r-5,min(b-12,t+hood+roof)),body,INK)
+    line(d,[(l+6,t+hood+12),(r-6,t+hood+12)],light)
+    rect(d,(l+5,b-12,r-5,b-7),GLASS,INK)
+    rect(d,(l+2,t+4,l+5,t+7),HI,INK);rect(d,(r-5,t+4,r-2,t+7),HI,INK)
+    rect(d,(l+3,b-5,l+7,b-2),'#e15b58',INK);rect(d,(r-7,b-5,r-3,b-2),'#e15b58',INK)
+    line(d,[(l+6,b-1),(r-6,b-1)],'#839195',2)
+    return im,d,l,r,t,b
+# Gullwing: distinct stainless wedge, black slatted rear glass and angular trim.
+im,d,l,r,t,b=vehicle(44,60,'#a3afb2','#d9e2db','#697c83',14,22)
+poly(d,[(10,7),(17,4),(27,4),(34,7),(34,14),(10,14)],'#d3d9d2',INK)
+line(d,[(13,11),(31,11)],'#7e8990')
+poly(d,[(12,18),(32,18),(29,28),(15,28)],'#4f8097',INK)
+line(d,[(14,19),(31,19)],'#b4d7dd')
+rect(d,(15,30,29,40),'#b8c2c3',INK)
+line(d,[(22,30),(22,40)],INK)
+line(d,[(15,30),(10,34),(10,44),(15,40)],'#687b82')
+line(d,[(29,30),(34,34),(34,44),(29,40)],'#687b82')
+rect(d,(14,43,30,49),'#273642',INK)
+for y in [44,46,48]:line(d,[(15,y),(29,y)],'#677e85')
+finish(im,'gullwing')
+# Short locomotive, industrial navy, tomato cowcatcher and smoke vents.
+im,d=new(48,82);ellipse(d,(4,66,46,80),SHADOW)
+rect(d,(7,8,40,71),'#314c59',INK)
+for y in [17,37,57]:
+    rect(d,(3,y,10,y+12),TIRE,INK);rect(d,(37,y,44,y+12),TIRE,INK)
+    line(d,[(4,y+2),(8,y+2)],'#7f8b89');line(d,[(39,y+2),(43,y+2)],'#7f8b89')
+poly(d,[(7,12),(14,5),(33,5),(40,12),(37,21),(10,21)],'#c85e49',INK)
+rect(d,(14,7,33,10),'#e7ac6e');ellipse(d,(19,12,28,20),HI,INK)
+rect(d,(13,23,34,59),'#1f3948',INK);line(d,[(16,24),(16,57)],'#668a93',2)
+for y in [27,31,35]:rect(d,(19,y,29,y+1),'#82999b')
+ellipse(d,(20,42,28,50),'#23313b','#799394')
+rect(d,(10,59,37,70),'#8fa7a1',INK)
+rect(d,(13,61,22,67),GLASS,INK);rect(d,(25,61,34,67),GLASS,INK)
+rect(d,(8,72,39,76),'#ba594e',INK)
+for x in range(10,38,6):line(d,[(x,73),(x+4,75)],'#e3ca8b')
+finish(im,'train')
+# Articulated tractor trailer.
+im,d=new(44,96);ellipse(d,(3,80,42,94),SHADOW)
+for y in [12,36,69,81]:
+    rect(d,(1,y,9,y+9),TIRE,INK);rect(d,(34,y,42,y+9),TIRE,INK)
+poly(d,[(6,10),(12,3),(31,3),(37,10),(37,28),(6,28)],'#397e9a',INK)
+rect(d,(11,7,32,13),'#7bb1be',INK);rect(d,(11,15,32,23),'#80b7bf',INK)
+line(d,[(21,15),(21,23)],INK);line(d,[(11,15),(32,15)],'#bfd6c6')
+rect(d,(7,5,12,10),HI,INK);rect(d,(31,5,36,10),HI,INK)
+rect(d,(15,28,28,33),'#49515b',INK)
+rect(d,(4,34,39,88),'#baae90',INK)
+rect(d,(6,36,36,85),'#d8cdb0')
+line(d,[(8,39),(8,82)],'#f0e1bd',2);line(d,[(35,39),(35,82)],'#9c917a',2)
+for y in range(41,84,6):line(d,[(10,y),(33,y)],'#bcb397')
+rect(d,(8,86,14,89),'#d55a4f',INK);rect(d,(29,86,35,89),'#d55a4f',INK)
+line(d,[(15,90),(28,90)],'#879492',2)
+finish(im,'semi')
+# UFO: top-view saucer with teal outer rim and glowing cockpit.
+im,d=new(64,52)
+ellipse(d,(3,13,60,45),'#294b66',INK);ellipse(d,(3,8,60,38),'#537d86',INK)
+ellipse(d,(6,9,57,34),'#98c6b3',INK);ellipse(d,(10,12,53,31),'#3f746e')
+ellipse(d,(18,4,45,32),'#2d5264',INK);ellipse(d,(21,5,42,26),'#83bcb7',INK)
+ellipse(d,(25,8,34,16),'#dbe2b7');line(d,[(24,21),(39,22)],'#489b8e',2)
+for x,y in [(8,25),(16,33),(31,36),(46,33),(55,25)]:
+    ellipse(d,(x-2,y-2,x+2,y+2),'#f5c865',INK)
+line(d,[(13,36),(24,40),(40,40),(51,36)],'#79c3b4',2)
+finish(im,'ufo')
+# Three birds, wing silhouettes in alternating pose, aerial flock.
+im,d=new(54,44)
+def bird(x,y,s=1,phase=0):
+    pts=[(-10,1),(-7,-5),(-3,-2),(0,-5),(2,-1),(8,-5),(11,0),(6,4),(2,3),(0,6),(-2,3),(-7,4)] if not phase else [(-10,-3),(-5,-2),(-1,1),(0,-4),(2,0),(6,-2),(11,-3),(8,3),(4,5),(1,3),(-1,5),(-5,4)]
+    p=[(int(x+a*s),int(y+b*s)) for a,b in pts]
+    poly(d,p,'#a1aaa3',INK);line(d,[(x-4,y),(x,y+2),(x+4,y)],'#e9dfc1')
+    rect(d,(x-1,y-2,x+1,y),'#e2cc9a')
+bird(14,13,1);bird(39,17,1,1);bird(24,32,1,1)
+finish(im,'birds')
+# Small low-flying prop plane, directional silhouette.
+im,d=new(76,74)
+poly(d,[(37,4),(41,8),(43,25),(69,35),(72,40),(71,46),(45,41),(45,57),(56,62),(56,66),(38,63),(20,66),(20,62),(31,57),(31,41),(5,46),(4,40),(7,35),(33,25),(34,8)],'#d2d4bc',INK)
+line(d,[(35,9),(35,32),(34,56)],'#f5eee0',2);line(d,[(43,28),(43,55)],'#7f9291',2)
+poly(d,[(8,37),(31,30),(31,35),(9,42)],'#b96553',INK)
+poly(d,[(45,30),(68,37),(68,42),(45,35)],'#b96553',INK)
+rect(d,(35,17,41,26),'#48758d',INK);line(d,[(36,18),(40,18)],'#cce0ce')
+line(d,[(25,5),(51,5)],'#89a7a8',2);rect(d,(36,3,40,8),'#bd8a4b',INK)
+finish(im,'plane')
+# Helicopter, rotor disk visible against road and tail rotor.
+im,d=new(68,76)
+ellipse(d,(3,10,64,64),(94,130,137,42))
+poly(d,[(28,43),(35,40),(39,66),(33,69),(28,64)],'#397789',INK)
+poly(d,[(25,60),(35,57),(43,65),(33,69)],'#72a6ac',INK)
+line(d,[(43,61),(43,73)],'#d7e6d8',2);line(d,[(38,67),(49,67)],'#d7e6d8',2)
+ellipse(d,(20,8,47,47),'#3e859e',INK);ellipse(d,(23,10,44,30),'#6bb3c1',INK)
+ellipse(d,(26,12,41,23),'#234b66',INK);line(d,[(28,13),(38,13)],'#b8d7d0')
+rect(d,(29,33,40,43),'#336171',INK)
+line(d,[(17,18),(17,45),(23,48)],'#8b9c9e',2);line(d,[(50,18),(50,45),(44,48)],'#8b9c9e',2)
+line(d,[(7,19),(59,48)],'#ccd5c1',3);line(d,[(48,7),(18,60)],'#9db9b5',3)
+ellipse(d,(29,29,39,39),'#536e76',INK)
+finish(im,'helicopter')
+# Yellow city bus, rows of blue roof vents and glass.
+im,d,l,r,t,b=vehicle(46,84,'#d9a846','#f6d26d','#a97436',10,40)
+rect(d,(8,7,37,18),'#37627a',INK);line(d,[(10,8),(35,8)],'#9fcbce',2)
+rect(d,(8,20,37,67),'#d8ad56',INK)
+rect(d,(12,24,33,63),'#f5dc8a',INK)
+for y in [31,45,59]:rect(d,(17,y,28,y+4),'#a6a17d',INK)
+for y in range(25,64,10):
+    rect(d,(8,y,11,y+7),'#517f93',INK);rect(d,(34,y,37,y+7),'#517f93',INK)
+rect(d,(14,69,31,77),'#41687a',INK)
+finish(im,'bus')
+# Farm tractor, exposed engine and oversized rear wheels.
+im,d=new(48,64);ellipse(d,(2,49,45,62),SHADOW)
+for x,y,w,h in [(9,9,9,15),(30,9,9,15),(3,33,15,24),(30,33,15,24)]:
+    rect(d,(x,y,x+w,y+h),TIRE,INK)
+    for a in range(y+2,y+h,4):line(d,[(x+1,a),(x+w-1,a)],'#6f7772')
+rect(d,(18,5,29,31),'#50844f',INK);rect(d,(20,7,27,27),'#87a965',INK)
+for y in range(12,26,3):line(d,[(21,y),(26,y)],'#456a46')
+rect(d,(20,3,27,7),HI,INK);rect(d,(17,27,30,33),'#749c5d',INK)
+rect(d,(14,32,33,51),'#5a904e',INK);rect(d,(17,34,30,47),'#d3cf81',INK)
+ellipse(d,(19,35,29,45),'#374955',INK);rect(d,(20,46,27,52),'#a4845b',INK)
+rect(d,(20,53,27,59),'#8d9d89',INK)
+finish(im,'tractor')
+# Ambulance: blue medical motif and red chevron marking (no protected cross).
+im,d,l,r,t,b=vehicle(44,74,'#d8d7c1','#f4eed2','#a1ada6',11,33)
+rect(d,(8,5,35,14),'#5c8596',INK);line(d,[(10,6),(33,6)],'#c9d9c5')
+rect(d,(9,18,34,60),'#e9e4ce',INK)
+rect(d,(9,24,12,57),'#c75f50');rect(d,(31,24,34,57),'#c75f50')
+rect(d,(14,20,29,24),'#365d70',INK);rect(d,(14,20,19,24),'#79bec8');rect(d,(24,20,29,24),'#d56d58')
+cx,cy=22,39
+for pts in [[(cx-2,cy-9),(cx+2,cy-9),(cx+2,cy+9),(cx-2,cy+9)],[(cx-8,cy-7),(cx+9,cy+3),(cx+7,cy+7),(cx-10,cy-3)],[(cx-8,cy+7),(cx+9,cy-3),(cx+7,cy-7),(cx-10,cy+3)]]:poly(d,pts,'#668dab')
+rect(d,(15,50,29,57),'#ebecd7',INK)
+for x in [13,21,29]:line(d,[(x,61),(x-4,65)],'#d47c63',2)
+finish(im,'ambulance')
+# Motorcycle, maroon tank, exposed rider helmet, narrow hazard.
+im,d=new(32,54);ellipse(d,(8,40,24,52),SHADOW)
+rect(d,(12,1,19,13),TIRE,INK);rect(d,(12,41,19,52),TIRE,INK)
+poly(d,[(15,5),(22,13),(20,39),(16,47),(11,40),(10,14)],'#a94c52',INK)
+rect(d,(13,6,18,10),HI,INK);line(d,[(5,14),(27,14)],'#aab0a6',2)
+ellipse(d,(9,11,22,24),'#d8d0a2',INK);ellipse(d,(11,12,20,18),'#5f8392',INK)
+poly(d,[(9,24),(22,24),(24,34),(19,39),(13,39),(8,34)],'#506c83',INK)
+rect(d,(13,39,19,44),'#c75f50',INK)
+line(d,[(8,30),(7,40)],'#c5b4a1',2);line(d,[(23,30),(24,40)],'#c5b4a1',2)
+finish(im,'motorcycle')
+# Parade platform brightly colored paper garlands and ornamental star.
+im,d=new(52,78);ellipse(d,(4,63,48,76),SHADOW)
+for y in [14,50]:rect(d,(2,y,9,y+12),TIRE,INK);rect(d,(42,y,49,y+12),TIRE,INK)
+rect(d,(6,4,45,70),'#986b83',INK)
+rect(d,(9,7,42,66),'#d0b47c',INK)
+for y in range(12,66,8):
+    poly(d,[(7,y),(12,y+3),(7,y+6)],'#efc66a',INK)
+    poly(d,[(44,y),(39,y+3),(44,y+6)],'#83bca6',INK)
+rect(d,(14,10,38,20),'#3e7284',INK)
+ellipse(d,(13,25,38,57),'#b85f66',INK);ellipse(d,(16,28,35,54),'#eaad83',INK)
+poly(d,[(26,26),(29,37),(40,37),(31,43),(34,55),(26,48),(18,55),(21,43),(12,37),(23,37)],'#f4d15e',INK)
+line(d,[(13,61),(39,61)],'#82bca8',3)
+finish(im,'parade-float')
+# Street sweeper with steel cab, hopper, and obvious round brush assemblies.
+im,d,l,r,t,b=vehicle(50,68,'#c7834f','#ebba72','#a16742',12,20)
+rect(d,(12,9,37,18),'#538899',INK);line(d,[(13,10),(36,10)],'#a7c6bc')
+rect(d,(10,23,39,45),'#d5a779',INK);rect(d,(15,26,34,42),'#576f72',INK)
+for y in [29,33,37]:line(d,[(17,y),(32,y)],'#8b9e92')
+for x in [9,40]:
+    ellipse(d,(x-8,44,x+8,60),'#817772',INK)
+    for a in [-6,-3,0,3,6]:
+        line(d,[(x+a,46),(x-a,58)],'#d0bd97')
+    ellipse(d,(x-3,49,x+3,55),'#696b68',INK)
+rect(d,(16,53,33,61),'#7b8985',INK)
+finish(im,'street-sweeper')
+# Hot-air balloon. Basket/rigging establishes hovering orientation without false ground hitbox.
+im,d=new(58,72)
+poly(d,[(8,9),(18,3),(39,3),(49,10),(54,24),(51,36),(43,46),(34,54),(24,54),(14,46),(7,35),(4,24)],'#c98661',INK)
+poly(d,[(18,5),(26,3),(26,52),(20,48),(13,37),(10,25),(12,14)],'#e9bb70',INK)
+poly(d,[(26,3),(33,3),(37,13),(39,27),(34,47),(31,54),(26,54)],'#7eaea3',INK)
+poly(d,[(34,4),(41,5),(48,13),(51,26),(45,39),(36,51),(34,49),(39,27),(37,13)],'#bb6d64',INK)
+line(d,[(10,19),(48,19)],'#efd18a',2);line(d,[(7,31),(50,31)],'#f3cc86',2)
+line(d,[(24,53),(21,63)],'#ac9b77');line(d,[(34,53),(37,63)],'#ac9b77')
+rect(d,(21,61,37,69),'#966840',INK);line(d,[(22,64),(36,64)],'#d7ac73')
+finish(im,'balloon')
+# Compact newspaper delivery van, cream cargo and teal stripes.
+im,d,l,r,t,b=vehicle(42,66,'#d8d3b1','#f8e7c0','#9b9d8b',12,27)
+rect(d,(9,8,32,17),'#537b8b',INK);line(d,[(11,9),(30,9)],'#b7d4cc')
+rect(d,(8,20,33,54),'#e7dbb5',INK)
+rect(d,(10,22,13,52),'#5c9f99');rect(d,(28,22,31,52),'#5c9f99')
+rect(d,(15,27,26,47),'#f1e9ca',INK)
+for y in [32,35,38,43]:line(d,[(17,y),(24,y)],'#71817c')
+rect(d,(9,55,32,61),'#507a87',INK);line(d,[(21,55),(21,61)],INK)
+finish(im,'delivery-van')
