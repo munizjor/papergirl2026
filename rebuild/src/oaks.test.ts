@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {EDGE_PROPS,HOUSTON_ROUTE} from "./route.ts";
-import {oakVisual,OAK_WIDTH,sceneryGroundDepth,STREET_CANOPY_IDS,streetCanopy} from "./oaks.ts";
+import {oakVisual,OAK_WIDTH,sceneryGroundDepth,STREET_CANOPY_IDS,streetCanopy,GIANT_OAK_ID,GIANT_OAK_WIDTH} from "./oaks.ts";
 test("five oak sprites are 10% wider than enlarged houses with stable trunk anchors",()=>{
  const frames=new Set<number>();
  for(let e=1;e<=5;e++)for(const x of [128,512]) {
@@ -16,7 +16,7 @@ test("five oak sprites are 10% wider than enlarged houses with stable trunk anch
 });
 test("oak trunk locations vary in spacing and remain in their existing playable yard lanes",()=>{
  const trees=EDGE_PROPS.filter(p=>p.kind==="tree");
- assert.equal(trees.length,14,"three additional trees (16 total with hazards)");
+ assert.equal(trees.length,20,"six more trees (22 total with hazards)");
  const positions=trees.sort((a,b)=>a.at-b.at);
  assert.ok(new Set(positions.slice(1).map((p,i)=>Math.round((p.at-positions[i].at)*100))).size>4);
  assert.ok(trees.every(p=>p.solid&&(p.x<320?p.x>=125&&p.x<=157:p.x>=483&&p.x<=515)));
@@ -39,7 +39,7 @@ test("roots near sidewalk are cropped and grounded while yard trees retain roots
 
 
 test("selected oaks overhang the asphalt without moving any trunk",()=>{
- assert.equal(STREET_CANOPY_IDS.length,10);
+ assert.equal(STREET_CANOPY_IDS.length,13);
  for(const id of STREET_CANOPY_IDS){
   const p=EDGE_PROPS.find(p=>p.id===id)!;
   assert.equal(p.kind,"tree");assert.ok(streetCanopy(id));
@@ -51,4 +51,20 @@ test("selected oaks overhang the asphalt without moving any trunk",()=>{
    assert.ok(left?p.x<160:p.x>480,"trunk stays in yard");
   }
  }
+});
+
+
+test("one broad oak covers half the street and every trunk stays out of the roadway",()=>{
+ const big=EDGE_PROPS.find(p=>p.id===GIANT_OAK_ID)!;
+ const v=oakVisual(big.id,big.x,1);
+ assert.equal(v.width,GIANT_OAK_WIDTH);
+ assert.ok(big.x+(1-v.origin)*v.width>=320);
+ for(let e=1;e<=5;e++){
+  for(const p of EDGE_PROPS.filter(p=>p.kind==="tree")){
+   const v=oakVisual(p.id,p.x,e);
+   assert.ok(p.x<160||p.x>480);
+   assert.equal(v.atlasFrame,v.flip?v.frame+5:v.frame);
+  }
+ }
+ for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="tree"))assert.ok(h.x!==undefined&&(h.x<160||h.x>480));
 });

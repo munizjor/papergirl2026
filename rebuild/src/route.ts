@@ -56,11 +56,11 @@ export const HOUSTON_ROUTE: {
     { id: "turn-oak", at: 70.2, intersectionAt: 70.7, lane: 1, kind: "car", movement: "turn", fromSide: "left", direction: "oncoming" },
     { id: "h1", at: 22.7, lane: 4, kind: "mailbox" },
     { id: "h3", at: 34, lane: 1, kind: "car", direction: "oncoming" },
-    { id: "h5", at: 48, lane: 0, kind: "tree" },
+    { id: "h5", at: 48, lane: 0, x:151, kind: "tree" },
     { id: "h6", at: 55, lane: 3, kind: "car", direction: "same" },
     { id: "h9", at: 80, lane: 1, kind: "car", direction: "oncoming" },
     { id: "h11", at: 50, lane: 4, kind: "mailbox" },
-    { id: "h13", at: 74.2, lane: 0, kind: "tree" },
+    { id: "h13", at: 74.2, lane: 0, x:151, kind: "tree" },
     { id: "h14", at: 82, lane: 4, kind: "mailbox" },
   ],
   bundles: [{ at: 36 }, { at: 66 }],
@@ -163,6 +163,12 @@ for(let i=0;i<59;i++){
     EDGE_PROPS.push({id,at,x,kind,solid:true});
   }
 }
+// Six additional hand-placed trees in checked gaps between buildings,
+// subscriber lots and cross streets. Trunks sit on the grass.
+for(const [id,at,x] of [
+ ["oak-extra-left-9",9,141],["oak-extra-left-39",39.5,141],["oak-extra-left-54",54,141],
+ ["oak-extra-right-1",1.5,499],["oak-extra-right-46",46.5,499],["oak-extra-right-89",89,499]
+] as const)EDGE_PROPS.push({id,at,x,kind:"tree",solid:true});
 
 // One unusual encounter per edition, in a subscriber-free stretch of the road.
 // The signed railroad crossing opens Edition 1; the gullwing follows in Edition 2.

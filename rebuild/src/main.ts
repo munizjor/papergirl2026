@@ -267,8 +267,8 @@ class RouteScene extends Phaser.Scene {
   private streetCanopies=new Map<string,Phaser.GameObjects.Image>();
   private styleOak(sprite:Phaser.GameObjects.Image,id:string,x:number,y=0){
     const v=oakVisual(id,x,sim.edition);
-    if(sprite.texture.key!=="houston-oaks"||Number(sprite.frame.name)!==v.frame) sprite.setTexture("houston-oaks",v.frame);
-    sprite.setDisplaySize(v.width,v.height).setOrigin(v.origin,1).setFlipX(v.flip).setDepth(sceneryGroundDepth(y));
+    if(sprite.texture.key!=="houston-oaks"||Number(sprite.frame.name)!==v.atlasFrame) sprite.setTexture("houston-oaks",v.atlasFrame);
+    sprite.setDisplaySize(v.width,v.height).setOrigin(v.origin,1).setFlipX(false).setDepth(sceneryGroundDepth(y));
     if(v.rootCrop)sprite.setCrop(0,0,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT-v.rootCrop);
     else sprite.setCrop();
     sprite.setY(Math.round(y+v.groundOffset));
