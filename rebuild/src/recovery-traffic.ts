@@ -15,7 +15,20 @@ export function overlapsDownedRider(p:TrafficPose,x:number){
  return p.x+b.w>x-46&&p.x-b.w<x+24&&p.y+b.h>PLAYER_LINE-35&&p.y-b.h<PLAYER_LINE+12;
 }
 export function overlapsRailBed(p:TrafficPose,railY:number){const b=bounds(p);return p.x+b.w>0&&p.x-b.w<640&&Math.abs(p.y-railY)<33+b.h+5;}
-function overlapsCar(a:TrafficPose,b:TrafficPose){const x=bounds(a),y=bounds(b);return Math.abs(a.x-b.x)<x.w+y.w+4&&Math.abs(a.y-b.y)<x.h+y.h+4;}
+/** Oriented vehicle-to-vehicle footprints, with a small gap between body
+ * panels. The player-collision margin is not added twice. */
+export function roadVehiclesOverlap(a:TrafficPose,b:TrafficPose){
+ if(Math.abs(a.x-b.x)>125||Math.abs(a.y-b.y)>145)return false;
+ const ax=a.angle*Math.PI/180,bx=b.angle*Math.PI/180;
+ const aw=Math.max(8,(a.halfWidth??36)-5),ad=Math.max(10,(a.halfDepth??44)-4);
+ const bw=Math.max(8,(b.halfWidth??36)-5),bd=Math.max(10,(b.halfDepth??44)-4);
+ for(const angle of [ax,ax+Math.PI/2,bx,bx+Math.PI/2]){
+  const separation=Math.abs((b.x-a.x)*Math.cos(angle)+(b.y-a.y)*Math.sin(angle));
+  const extent=aw*Math.abs(Math.cos(angle-ax))+ad*Math.abs(Math.sin(angle-ax))+bw*Math.abs(Math.cos(angle-bx))+bd*Math.abs(Math.sin(angle-bx))+2;
+  if(separation>=extent)return false;
+ }
+ return true;
+}
 export class RecoveryTraffic{
  private tracks=new Map<string,Track>();
  reset(){this.tracks.clear();}
@@ -24,51 +37,57 @@ export class RecoveryTraffic{
  shifted(id:string,p:TrafficPose){const s=this.tracks.get(id);return s?{...p,x:p.x+s.offset,angle:p.angle+s.steering}:p;}
  pose(e:TrackEntry,motion:number){return this.shifted(e.id,e.pose(this.phase(e.id,motion)));}
  step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null,railY:number|null=null){
-  // Past traffic delay is retained so vehicles don't snap to their original
-  // trajectories when recovery ends. Return lateral offsets smoothly.
-  for(const entry of entries){
-   const state=this.track(entry.id),phase=motion-state.delay;
-   const raw=entry.pose(phase),prevRaw=entry.pose(phase-dt);
-   const prev={...prevRaw,x:prevRaw.x+state.offset};
-   const ahead={...raw,x:raw.x+state.offset};
-   if(railY!==null&&Math.abs(ahead.y-railY)<250){
-    // A car already in the crossing must clear it; never stop inside the
-    // ballast. New arrivals and following cars queue on the safe approach.
-    const crossing=overlapsRailBed(ahead,railY),wasCrossing=overlapsRailBed(prev,railY);
-    const queue=!wasCrossing&&entries.some(e=>e.id!==entry.id&&(()=>{const p=this.pose(e,motion);return overlapsCar(ahead,p)&&!overlapsCar(prev,p);})());
-    if((crossing&&!wasCrossing)||queue){state.delay+=dt;continue;}
-   }
-   if(riderX===null&&!state.offset&&!state.steering)continue;
+  // Evaluate each car's previous world position in the current camera frame.
+  // Reserve accepted poses in a stable order; through traffic has priority
+  // over crossing/merging cars. Following traffic yields rather than overlaps.
+  const snapshots=entries.map(entry=>{
+   const state=this.track(entry.id),phase=motion-state.delay,raw=entry.pose(phase),prevRaw=entry.pose(phase-dt);
+   const prev={...prevRaw,x:prevRaw.x+state.offset,angle:prevRaw.angle+state.steering};
+   return {entry,state,raw,prevRaw,prev};
+  });
+  const accepted=new Map<string,TrafficPose>();
+  for(const {entry,state,raw,prevRaw,prev} of snapshots){
+   const ahead={...raw,x:raw.x+state.offset,angle:raw.angle+state.steering};
+   const others=snapshots.filter(s=>s.entry.id!==entry.id).map(s=>accepted.get(s.entry.id)??s.prev);
+   const intersectsNew=(p:TrafficPose)=>others.some(o=>roadVehiclesOverlap(p,o)&&!roadVehiclesOverlap(prev,o));
+   let offset=state.offset,steer=state.steering,freeze=false;
+   const wasOnRail=railY!==null&&overlapsRailBed(prev,railY);
+   if(railY!==null&&!wasOnRail&&overlapsRailBed(ahead,railY))freeze=true;
    if(riderX===null){
-    const others=entries.filter(e=>e.id!==entry.id).map(e=>this.pose(e,motion));
-    const offset=moveToward(state.offset,0,dt*80);
-    const candidate={...raw,x:raw.x+offset};
-    if(!others.some(o=>!overlapsCar(ahead,o)&&overlapsCar(candidate,o)))state.offset=offset;
-    state.steering=moveToward(state.steering,0,dt*160);
-    continue;
+    // Recover the nominal lane gradually; no lateral snap when the rider is upright.
+    const nextOffset=moveToward(state.offset,0,dt*80);
+    if(!intersectsNew({...raw,x:raw.x+nextOffset,angle:raw.angle+state.steering}))offset=nextOffset;
+    steer=moveToward(state.steering,0,dt*160);
+   }else{
+    const near=Math.abs(ahead.y-PLAYER_LINE)<180,b=bounds(ahead);
+    const lateralRisk=ahead.x+b.w>riderX-60&&ahead.x-b.w<riderX+38;
+    if(near&&(lateralRisk||state.offset)){
+     let target=state.offset;
+     if(entry.canSteer&&lateralRisk){
+      const lanes=[245,320,395].sort((a,b)=>Math.abs(a-ahead.x)-Math.abs(b-ahead.x));
+      const clear=lanes.find(x=>!overlapsDownedRider({...ahead,x,y:PLAYER_LINE},riderX)&&
+        !others.some(o=>roadVehiclesOverlap({...ahead,x},o)&&!roadVehiclesOverlap(ahead,o))&&
+        // A brief evasive manoeuvre may use empty road, not a lane with
+        // approaching opposing traffic already near the scooter/bicycle.
+        !others.some(o=>Math.abs(Math.sin((o.angle-ahead.angle)*Math.PI/360))>.8&&Math.abs(o.x-x)<60&&Math.abs(o.y-ahead.y)<155));
+      if(clear!==undefined)target=clear-raw.x;
+     }
+     offset=moveToward(state.offset,target,dt*145);
+     const dx=offset-state.offset;
+     steer=moveToward(state.steering,Math.abs(dx)>.05?(raw.angle===180?-1:1)*Math.sign(dx)*25:0,dt*180);
+     if(overlapsDownedRider({...raw,x:raw.x+offset,angle:raw.angle+steer},riderX))freeze=true;
+    }else steer=moveToward(state.steering,0,dt*160);
    }
-   const near=Math.abs(ahead.y-PLAYER_LINE)<180;
-   const b=bounds(ahead),lateralRisk=ahead.x+b.w>riderX-60&&ahead.x-b.w<riderX+38;
-   if(!near||!lateralRisk&&!state.offset){state.steering=moveToward(state.steering,0,dt*160);continue;}
-   const others=entries.filter(e=>e.id!==entry.id).map(e=>this.pose(e,motion));
-   let target=state.offset;
-   if(entry.canSteer&&lateralRisk){
-    const lanes=[245,320,395].sort((a,b)=>Math.abs(a-ahead.x)-Math.abs(b-ahead.x));
-    const clear=lanes.find(x=>!overlapsDownedRider({...ahead,x,y:PLAYER_LINE},riderX)&&
-      !others.some(o=>overlapsCar({...ahead,x},o)&&!overlapsCar(ahead,o)));
-    if(clear!==undefined)target=clear-raw.x;
+   let candidate={...raw,x:raw.x+offset,angle:raw.angle+steer};
+   if(intersectsNew(candidate))freeze=true;
+   if(freeze){
+     state.delay+=dt;
+     candidate={...prevRaw,x:prevRaw.x+offset,angle:prevRaw.angle+steer};
+     // A stopped car also must not shift sideways into another car.
+     if(intersectsNew(candidate)){offset=state.offset;steer=state.steering;candidate=prev;}
    }
-   const offset=moveToward(state.offset,target,dt*145),candidate={...raw,x:raw.x+offset};
-   const blocked=overlapsDownedRider(candidate,riderX);
-   const queue=others.some(o=>overlapsCar(candidate,o)&&!overlapsCar(prev,o));
-   if(blocked||queue){
-    // Hold the longitudinal phase before entering an occupied area. A car
-    // already touching at the impact may move sideways out of that area.
-    state.delay+=dt;
-   }
-   if(!queue||Math.abs(offset-state.offset)<.01)state.offset=offset;
-   const dx=offset-(ahead.x-raw.x);
-   state.steering=moveToward(state.steering,Math.abs(dx)>.05?(raw.angle===180?-1:1)*Math.sign(dx)*25:0,dt*180);
+   state.offset=offset;state.steering=steer;
+   accepted.set(entry.id,candidate);
   }
  }
 }

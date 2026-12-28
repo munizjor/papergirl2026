@@ -730,8 +730,10 @@ body.edition-interstitial .shell {padding:0;gap:0;}
 .repair-toast{position:absolute;z-index:15;top:12px;left:50%;transform:translateX(-50%);pointer-events:none;padding:8px 12px;border:2px solid #45c4e0;background:#0b2331;color:#ffe0aa;font-family:"Papergirl Arcade",ui-monospace,monospace;font-size:clamp(12px,3vw,18px);white-space:nowrap}
 .repair-toast[hidden]{display:none}
 
-.beni-bubble{position:absolute;z-index:14;pointer-events:none;white-space:nowrap;background:#ffefd0;color:#10283b;border:2px solid #10283b;padding:4px 5px;font:400 clamp(10px,2.5vw,14px)/1 "Papergirl Arcade",ui-monospace,monospace;box-shadow:2px 2px #192d3a66}
+.beni-bubble{position:absolute;z-index:14;pointer-events:none;white-space:nowrap;background:#ffefd0;color:#10283b;border:3px solid #10283b;padding:6px 7.5px;font:400 clamp(15px,3.75vw,21px)/1 "Papergirl Arcade",ui-monospace,monospace;box-shadow:3px 3px #192d3a66}
 .beni-bubble[hidden]{display:none}
-.beni-bubble:after,.beni-bubble:before{content:"";position:absolute;top:100%;left:calc(var(--tail-x,50%) - 5px);width:10px;height:var(--tail-h,8px);background:#10283b;clip-path:polygon(0 0,100% 0,55% 100%,45% 100%);}
-.beni-bubble:after{left:calc(var(--tail-x,50%) - 3px);width:6px;height:calc(var(--tail-h,8px) - 3px);top:calc(100% - 1px);background:#ffefd0;}
-.beni-bubble.beni-heart{color:#c94546;font-size:14px;line-height:1;padding:2px 4px}
+.beni-bubble:after,.beni-bubble:before{content:"";position:absolute;top:100%;left:calc(var(--tail-x,50%) - 7.5px);width:15px;height:var(--tail-h,8px);background:#10283b;clip-path:polygon(0 0,100% 0,55% 100%,45% 100%);}
+.beni-bubble:after{left:calc(var(--tail-x,50%) - 4.5px);width:9px;height:calc(var(--tail-h,8px) - 3px);top:calc(100% - 1px);background:#ffefd0;}
+.beni-bubble.beni-heart{color:#c94546;font-size:14px;line-height:1;padding:2px 4px;border-width:2px;box-shadow:2px 2px #192d3a66}
+.beni-bubble.beni-heart:before{left:calc(var(--tail-x,50%) - 5px);width:10px}
+.beni-bubble.beni-heart:after{left:calc(var(--tail-x,50%) - 3px);width:6px}

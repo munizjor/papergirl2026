@@ -21,7 +21,7 @@ const subscribers:Subscriber[]=subscriberTimes.map((at,i)=>({
  id:"house-"+(i+1),at,side:i<3||i%2===1?"left":"right",name:"Subscriber "+(i+1),
  setback:[2,4,6,9,11,13,16,18,21,23].includes(i)
 }));
-const car=(id:string,at:number,lane:Hazard["lane"],direction:Hazard["direction"],art?:Hazard["art"]):Hazard=>({id,at,lane,kind:"car",direction,...(art?{art}:{})});
+const car=(id:string,at:number,_lane:Hazard["lane"],direction:Hazard["direction"],art?:Hazard["art"]):Hazard=>({id,at,lane:direction==="same"?3:1,kind:"car",direction,...(art?{art}:{})});
 const hazards:Hazard[]=[
  car("traffic-1",4,3,"same"),car("traffic-2",11,3,"same","swanga-burgundy"),car("traffic-3",18,3,"same"),
  car("traffic-4",27,1,"same"),car("traffic-5",33.4,3,"oncoming","delorean"),car("traffic-6",39,1,"same","swanga-gold"),

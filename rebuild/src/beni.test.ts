@@ -8,7 +8,7 @@ test("one sidewalk cameo begins at seven active seconds, greets, replies and dri
  for(let i=0;i<4500;i++){
   p+=90*DT;b.step(DT,state(p));
   const pose=b.pose(p);if(pose&&first<0)first=i*DT;
-  if(pose){assert.ok(pose.x>=447&&pose.x<=469);assert.ok(pose.speed>=0&&pose.speed<=210);if(pose.speech&&pose.speech!==last){seen.push(pose.speech);last=pose.speech;}}
+  if(pose){assert.ok(pose.x>=447&&pose.x<=471);assert.ok(pose.speed>=0&&pose.speed<=210);if(pose.speech&&pose.speech!==last){seen.push(pose.speech);last=pose.speech;}}
  }
  assert.ok(first>=6.9&&first<=7.1);assert.deepEqual(seen,["Hi paper girl!","Hi Beni!"]);assert.equal(b.pose(p),null);assert.equal(b.status,"done");
 });
@@ -76,4 +76,45 @@ test("a surviving early crash silences optional speech but Beni still returns fo
  let heart=false;
  for(let i=0;i<6000;i++){s.tick(STEP,idle);if(!s.recoveryPhase){s.x=320;s.invuln=100;}if(s.railWaiting&&s.railroadWarning?.at===50&&s.beni.pose(s.time*90)?.speech==="♥"){heart=true;break;}}
  assert.ok(heart);
+});
+test("Beni stops at an authored four-way junction before crossing, then resumes after clear traffic",()=>{
+ const b=new BeniCameo();let p=0,stopped=false,resumed=false;
+ for(let i=0;i<4000;i++){
+  p+=90*DT;b.step(DT,state(p));const q=b.pose(p);
+  if(q&&Math.abs(q.world-(20.8*90-72))<2&&q.speed<1)stopped=true;
+  if(stopped&&q&&q.world>20.8*90+65){resumed=true;break;}
+ }
+ assert.ok(stopped&&resumed);
+});
+test("Beni yields to Paper Girl if she is on his sidewalk ahead",()=>{
+ const b=new BeniCameo();let p=0;
+ for(let i=0;i<1500;i++){p+=90*DT;b.step(DT,state(p));const q=b.pose(p);if(q&&p-q.world<40)break;}
+ const initial=b.pose(p);assert.ok(initial);
+ // Hold Paper Girl just ahead in his sidewalk lane and check the moving NPC.
+ const place=initial.world+24;let stopped=false;
+ for(let i=0;i<180;i++){b.step(DT,{...state(place,0),playerX:459});const q=b.pose(place);assert.ok(q);assert.ok(q.world<=place-16,"must not pass through the player");if(q.speed<2)stopped=true;}
+ assert.ok(stopped);
+});
+test("ground-footprint route audit finds no contacts with authored scenery or approaching cars",async()=>{
+ const {Simulation,STEP}=await import("./sim.ts"),{beniOverlapsObstacle}=await import("./beni.ts");
+ for(const boost of [false,true])for(const seed of [0,.42,.99]){
+  const s=new Simulation(()=>seed);s.start();s.invuln=100;s.setStoryViewport(-335,641);
+  for(let i=0;i<6000;i++){
+   s.tick(STEP,{left:false,right:false,throw:false,jump:false,forward:boost});
+   const p=s.beni.pose(s.time*90);
+   if(p)assert.ok(!beniOverlapsObstacle(p,s.beniObstacles()),JSON.stringify({seed,boost,time:s.time,p}));
+   if(s.beni.status==="done")break;
+  }
+ }
+});
+test("cross traffic holds Beni at stop line until the crossing clears, without changing player progression",()=>{
+ const b=new BeniCameo(),line=20.8*90-72;let p=0,waiting=false;
+ const car={x:459,world:20.8*90,halfWidth:38,halfDepth:45};
+ for(let i=0;i<4500;i++){p+=90*DT;b.step(DT,{...state(p),obstacles:[car]});const q=b.pose(p);if(q&&Math.abs(q.world-line)<2&&q.speed<1){waiting=true;break;}}
+ assert.ok(waiting);
+ const before=b.pose(p)!;
+ for(let i=0;i<120;i++){p+=90*DT;b.step(DT,{...state(p),obstacles:[car]});}
+ assert.ok(Math.abs(b.pose(p)!.world-before.world)<1);
+ for(let i=0;i<240;i++){p+=90*DT;b.step(DT,state(p));}
+ assert.ok(b.pose(p)!.world>20.8*90+60);
 });

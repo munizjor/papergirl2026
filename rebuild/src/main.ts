@@ -1,3 +1,4 @@
+import {beniVisual,BENI_VISIBLE_HEIGHT} from "./beni-art.ts";
 import {chooseBubbleBox,type Rect} from "./beni.ts";
 import {REPAIR_COLORS} from "./repair-kit.ts";
 import Phaser from "phaser";
@@ -354,13 +355,13 @@ class RouteScene extends Phaser.Scene {
     const live=sim.mode==="playing"||sim.mode==="paused";
     const visible=!!p&&live&&p.y>viewTop-35&&p.y<viewBottom+40;
     this.beniSprite.setVisible(visible);
-    if(p&&visible)this.beniSprite.setPosition(Math.round(p.x),Math.round(p.y)).setTexture("tito-beni-"+p.frame).setDepth(7.1+Math.max(-.2,Math.min(.3,p.y/3000)));
+    if(p&&visible){const visual=beniVisual(p.frame);this.beniSprite.setTexture("tito-beni-"+p.frame).setOrigin(visual.originX,visual.originY).setDisplaySize(visual.width,visual.height).setPosition(Math.round(p.x),Math.round(p.y)).setDepth(7.1+Math.max(-.2,Math.min(.3,p.y/3000)));}
     if(!p||!visible||!p.speech||sim.mode!=="playing"){bubble.hidden=true;sim.beni.setSpeechFits(!p?.speech);return;}
     const c=this.game.canvas.getBoundingClientRect(),r=stage.getBoundingClientRect();
     const sx=c.width/viewWidth,sy=c.height/(viewBottom-viewTop);
     const project=(x:number,y:number)=>({x:c.left-r.left+(x-cameraLeft)*sx,y:c.top-r.top+(y-viewTop)*sy});
-    const anchor=p.speaker==="beni"?project(p.x,p.y-35):project(sim.x,PLAYER_Y-altitude-39);
-    const other=p.speaker==="beni"?project(sim.x,PLAYER_Y-altitude-35):project(p.x,p.y-34);
+    const anchor=p.speaker==="beni"?project(p.x,p.y-BENI_VISIBLE_HEIGHT+(p.speech==="♥"?3:-2)):project(sim.x,PLAYER_Y-altitude-39);
+    const other=p.speaker==="beni"?project(sim.x,PLAYER_Y-altitude-35):project(p.x,p.y-BENI_VISIBLE_HEIGHT);
     const avoid:Rect[]=[{x:other.x-13*sx,y:other.y-3,w:26*sx,h:43*sy}];
     for(const el of document.querySelectorAll<HTMLElement>(".controls button")){
       const z=el.getBoundingClientRect();if(z.width>0&&z.height>0)avoid.push({x:z.left-r.left,y:z.top-r.top,w:z.width,h:z.height});
@@ -384,11 +385,11 @@ class RouteScene extends Phaser.Scene {
     bubble.classList.toggle("beni-heart",p.speech==="♥");
     bubble.hidden=false;bubble.style.visibility="hidden";
     const size={w:bubble.offsetWidth,h:bubble.offsetHeight};
-    const box=chooseBubbleBox(anchor,size,safe,avoid);
+    const box=chooseBubbleBox(anchor,size,safe,avoid,p.speech==="♥"?3:5);
     if(!box){bubble.hidden=true;sim.beni.setSpeechFits(false);return;}
     bubble.style.left=box.x+"px";bubble.style.top=box.y+"px";
     bubble.style.setProperty("--tail-x",Math.max(4,Math.min(box.w-4,anchor.x-box.x))+"px");
-    bubble.style.setProperty("--tail-h",Math.min(36,Math.max(5,anchor.y-box.y-box.h))+"px");
+    bubble.style.setProperty("--tail-h",Math.min(36,Math.max(p.speech==="♥"?3:5,anchor.y-box.y-box.h))+"px");
     bubble.classList.toggle("beni-heart",p.speech==="♥");bubble.style.visibility="visible";sim.beni.setSpeechFits(true);
   }
   private houseVisual(sprite:Phaser.GameObjects.Image,b:Building) {
@@ -590,7 +591,7 @@ class RouteScene extends Phaser.Scene {
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
     this.freight=this.add.graphics().setDepth(5.4);
     this.repairCase=this.add.graphics().setDepth(5.15).setVisible(false);
-    this.beniSprite=this.add.image(459,0,"tito-beni-foot").setOrigin(.5,.96).setScale(RIDER_SCALE).setDepth(7.2).setVisible(false);
+    const beniInit=beniVisual("foot");this.beniSprite=this.add.image(459,0,"tito-beni-foot").setOrigin(beniInit.originX,beniInit.originY).setDisplaySize(beniInit.width,beniInit.height).setDepth(7.2).setVisible(false);
     for (const b of HOUSTON_ROUTE.bundles)
       this.bundles.push(this.add.image(b.x,0,"refill-bundle").setOrigin(.5,.5).setDepth(3));
     this.paceFX = this.add.graphics().setDepth(7);

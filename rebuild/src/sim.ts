@@ -1,4 +1,4 @@
-import {BeniCameo} from "./beni.ts";
+import {BeniCameo,type BeniObstacle} from "./beni.ts";
 import {RecoveryTraffic,overlapsRailBed,FALL_SECONDS,DOWN_SECONDS,GETUP_SECONDS,RECOVERY_GRACE,type RecoveryPhase,type TrackEntry} from "./recovery-traffic.ts";
 import {NORMAL_LIVES} from "./run-config.ts";
 import {findRepairSpot,REPAIR_DELAY,REPAIR_MAX_DELAY,REPAIR_MAX_HEARTS} from "./repair-kit.ts";
@@ -118,7 +118,7 @@ export class Simulation {
   }
   private moveTraffic(dt:number,blocked:number|null,railY:number|null=null){
     // No allocation or geometry changes on the untouched clean route.
-    if(!this.recoveryClock&&!this.railTrafficClock&&blocked===null&&railY===null)return;
+    if(dt<=0)return;
     const entries:TrackEntry[]=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car").map(h=>({
       id:h.id,canSteer:!h.movement,pose:(phase)=>trafficPose(h,this.time,phase)
     }));
@@ -361,7 +361,7 @@ export class Simulation {
     while(remaining>1e-9&&this.mode==="playing"){
       const step=Math.min(STEP,remaining);
       this.stepTick(step,first?input:{...input,throw:false,jump:false});
-      this.beni.step(step,{progress:this.time*ROAD_SPEED,speed:this.railWaiting?0:this.speedFactor*ROAD_SPEED,viewTop:this.viewTop,viewBottom:this.viewBottom,waitingRail:this.activeRail?.at??null,trainPassing:this.railWaiting&&!this.railPreclear,playerX:this.x,enabled:this.mode==="playing"&&!this.terminalLatched,interrupted:!!this.recoveryPhase});
+      this.beni.step(step,{progress:this.time*ROAD_SPEED,speed:this.railWaiting?0:this.speedFactor*ROAD_SPEED,viewTop:this.viewTop,viewBottom:this.viewBottom,waitingRail:this.activeRail?.at??null,trainPassing:this.railWaiting&&!this.railPreclear,playerX:this.x,obstacles:this.beniObstacles(),enabled:this.mode==="playing"&&!this.terminalLatched,interrupted:!!this.recoveryPhase});
       remaining-=step;first=false;
     }
   }
@@ -562,6 +562,26 @@ export class Simulation {
     }
     this.recoveryPhase=null;this.speedFactor=1;this.invuln=RECOVERY_GRACE;
     if(this.clockTime>=HOUSTON_ROUTE.duration){this.finish("TIME EXPIRED");return;}
+  }
+  beniObstacles():BeniObstacle[]{
+    const beni=this.beni.pose(this.time*ROAD_SPEED);if(!beni)return [];
+    const result:BeniObstacle[]=[];
+    for(const h of HOUSTON_ROUTE.hazards){
+      if(h.kind!=="car")continue;
+      const p=this.trafficCarPose(h),world=this.time*ROAD_SPEED+PLAYER_Y-p.y;
+      if(Math.abs(world-beni.world)>310)continue;
+      const future=this.trafficCarPose(h,this.time+1.5),a=p.angle*Math.PI/180;
+      const w=p.halfWidth??36,d=p.halfDepth??44;
+      result.push({x:p.x,world,halfWidth:Math.abs(Math.cos(a))*w+Math.abs(Math.sin(a))*d,
+        halfDepth:Math.abs(Math.sin(a))*w+Math.abs(Math.cos(a))*d,futureX:future.x,futureWorld:(this.time+1.5)*ROAD_SPEED+PLAYER_Y-future.y});
+    }
+    for(const p of this.storyPoses()){
+      const world=this.time*ROAD_SPEED+PLAYER_Y-p.y;
+      if(Math.abs(world-beni.world)<310)result.push({x:p.x,world,halfWidth:SUV_WIDTH/2,halfDepth:SUV_LENGTH/2});
+    }
+    const special=this.editionPose();
+    if(special.visible&&this.editionHazard.kind!=="train"&&special.altitude<1)result.push({x:special.x,world:this.time*ROAD_SPEED+PLAYER_Y-special.y,halfWidth:this.editionHazard.halfWidth,halfDepth:this.editionHazard.halfDepth});
+    return result;
   }
   private railIsClear(y:number){
     if(HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&overlapsRailBed(this.trafficCarPose(h),y)))return false;

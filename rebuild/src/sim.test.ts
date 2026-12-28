@@ -67,6 +67,11 @@ function pilot(s:Simulation,skip=0,boost=false){
   // A rider leaving a sidewalk refill must not steer into nearby traffic.
   // Wait in the safe lane until the visible vehicle clears the lateral path.
   for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
+   const current=s.trafficCarPose(h),crossingTime=Math.abs(s.x-current.x)/185;
+   if(current.x>Math.min(s.x,goal)&&current.x<Math.max(s.x,goal)&&Math.abs(s.x-current.x)>42){
+    const atCross=s.trafficCarPose(h,s.time+crossingTime);
+    if(Math.abs(atCross.y-PLAYER_Y)<65){goal=s.x;continue;}
+   }
    const p=s.trafficCarPose(h,s.time+.22);
    const between=p.x>Math.min(s.x,goal)-35&&p.x<Math.max(s.x,goal)+35;
    if(between&&Math.abs(p.y-PLAYER_Y)<55&&!carOverlapsRider(s.trafficCarPose(h),s.x)&&Math.abs(goal-s.x)>12&&Math.abs(s.x-p.x)>42){
@@ -338,7 +343,7 @@ test("story warning drives through the top of the visible world without disappea
   if(!now.visible){assert.ok(previous.y<-640);break;}
   assert.ok(Math.abs(now.y-previous.y)<10,"SUV position must be continuous");
   for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
-   const p=trafficPose(h,s.time),{hw,hd}=storyTrafficClearance(p);
+   const p=s.trafficCarPose(h),{hw,hd}=storyTrafficClearance(p);
    assert.ok(Math.abs(now.x-p.x)>=hw||Math.abs(now.y-p.y)>=hd,"SUV overlap with "+h.id);
   }
   previous=now;
@@ -359,7 +364,7 @@ test("all narrative SUVs remain collision-free throughout ordinary and boosted f
     if(sp.visible)assert.ok(Math.abs(sp.x-p.x)>=special.halfWidth+SUV_WIDTH/2||Math.abs(sp.y-p.y)>=special.halfDepth+SUV_LENGTH/2,"special vehicle overlap");
     for(const other of poses.slice(j+1))assert.ok(Math.abs(other.y-p.y)>=SUV_LENGTH||Math.abs(other.x-p.x)>=SUV_WIDTH,"story SUV collision "+s.time.toFixed(2)+" "+JSON.stringify([p,other]));
     for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
-     const c=trafficPose(h,s.time),{hw,hd}=storyTrafficClearance(c);
+     const c=s.trafficCarPose(h),{hw,hd}=storyTrafficClearance(c);
      assert.ok(Math.abs(c.x-p.x)>=hw||Math.abs(c.y-p.y)>=hd, "traffic overlap "+h.id+" at "+s.time.toFixed(2));
     }
    }
