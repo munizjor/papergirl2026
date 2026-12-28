@@ -117,6 +117,19 @@ for(const [sideIndex,side] of (["left","right"] as const).entries()){
     if(fits(b)) BUILDINGS.push(b);
   }
 }
+// The new Houston art is about twice the width of a standard rear-view
+// car. Expand within each outer lot, never into the sidewalks or mailbox
+// approaches. Keep all route times, longitudinal footprints and original
+// three landmark placements unchanged.
+for(const building of BUILDINGS){
+  if(building.art?.startsWith("landmark-"))continue;
+  const halfDepth=depth(building);
+  const setback=building.subscriber?.setback;
+  building.halfWidth=setback?66:72;
+  building.halfDepth=halfDepth;
+  const center=setback?66:76;
+  building.x=building.x<320?center:640-center;
+}
 export type EdgeProp = { id:string; at:number; x:number; kind:"tree"|"streetlamp"|"flowerbed"|"hydrant"|"newsbox"; solid:boolean };
 // Deliberately off the outer edge: these pockets sit beside the sidewalk in the
 // yard, where moving out of the road becomes an actual choice.

@@ -4,7 +4,8 @@ import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, subscriberX } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
+import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
@@ -261,7 +262,12 @@ class RouteScene extends Phaser.Scene {
   private lastRailWaiting=false;
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
-  private scenery: { sprite: Phaser.GameObjects.Image; at: number; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
+  private scenery: { sprite: Phaser.GameObjects.Image; at: number; building: Building; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
+  private buildingEdition = 0;
+  private houseVisual(sprite:Phaser.GameObjects.Image,b:Building) {
+    const frame=buildingFrame(b,sim.edition);
+    if(frame!==undefined) sprite.setTexture("houston-buildings",frame).setDisplaySize(buildingDisplayWidth(b),buildingDisplayWidth(b)*BUILDING_FRAME_HEIGHT/BUILDING_FRAME_WIDTH).setOrigin(.5,1);
+  }
   private houses = new Map<
     string,
     {
@@ -303,12 +309,6 @@ class RouteScene extends Phaser.Scene {
       "road-tile",
       "walk-tile",
       "skyline",
-      "house0",
-      "house1",
-      "house2",
-      "house3",
-      "house4",
-      "warehouse", "stripmall", "cornerstore", "apartments", "supply",
       "newsbox",
       "streetlamp",
       "flowerbed",
@@ -340,6 +340,7 @@ class RouteScene extends Phaser.Scene {
       "rider3",
     ])
       this.load.image(k, base + k + ".png" + (/^car(?:-(?:front|left|right|up-right|down-right|up-left|down-left))?[0-2]$/.test(k) ? "?v=traffic-v17" : ""));
+    this.load.spritesheet("houston-buildings",base+"houston-buildings.png",{frameWidth:BUILDING_FRAME_WIDTH,frameHeight:BUILDING_FRAME_HEIGHT});
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -382,23 +383,25 @@ class RouteScene extends Phaser.Scene {
       this.props.push({sprite,at:prop.at});
     }
     for (const building of BUILDINGS.filter(b=>!b.subscriber)) {
-      const landmark = building.art?.startsWith("landmark-");
-      const sprite=this.add.image(building.x,0,building.art ?? "house"+building.variant)
-        .setScale(building.scale).setOrigin(.5,landmark?1:.9).setTint(building.art?0xffffff:0xe5e7d2).setDepth(1.5);
+      const frame=buildingFrame(building,sim.edition);
+      const sprite=this.add.image(building.x,0,frame===undefined?building.art!:"houston-buildings",frame)
+        .setScale(building.scale).setOrigin(.5,1).setDepth(1.5);
+      this.houseVisual(sprite,building);
       // Roadside signs remain entirely within their plot, even when the plate extends beyond the camera.
-      const name=building.art==="landmark-astrodome"?"ASTRODOME":building.art==="landmark-monument"?"SAN JACINTO":building.art==="landmark-space-center"?"SPACE CENTER":"";
+      const name=buildingLandmarkName(building);
       const landmarkLabel=name?this.add.text(building.x<320?78:562,0,name,{fontFamily:"monospace",fontSize:"13px",color:"#f5e7bf",backgroundColor:"#29413a",padding:{x:4,y:2}}).setOrigin(.5,.5).setDepth(3).setVisible(false):undefined;
-      this.scenery.push({sprite,at:building.at,landmarkLabel});
+      this.scenery.push({sprite,at:building.at,building,landmarkLabel});
     }
     for (const [i, t] of HOUSTON_ROUTE.subscribers.entries()) {
+      const building=BUILDINGS.find(b=>b.id===t.id)!;
       const left = t.side === "left",
-        x = subscriberX(t),
+        x = building.x,
         boxX = t.setback ? (left ? 153 : 487) : (left ? 201 : 439);
       this.houses.set(t.id, {
         house: this.add
-          .image(x, 0, "house" + (i % 5))
-          .setScale(BUILDINGS.find(b=>b.id===t.id)?.scale ?? 1.25)
-          .setOrigin(0.5, 0.9)
+          .image(x, 0, "houston-buildings",buildingFrame(building,sim.edition))
+          .setDisplaySize(buildingDisplayWidth(building),buildingDisplayWidth(building)*BUILDING_FRAME_HEIGHT/BUILDING_FRAME_WIDTH)
+          .setOrigin(0.5, 1)
           .setDepth(2),
         box: this.add
           .image(boxX, 0, "mailbox")
@@ -559,7 +562,7 @@ class RouteScene extends Phaser.Scene {
       if(y<viewTop-125 || y>viewBottom+110) continue;
       const left=b.x<320, lotX=left?4:484, lotWidth=152;
       const commercial=!!b.art;
-      if(b.art?.startsWith("landmark-")) {
+      if(buildingLandmarkName(b)) {
         this.lots.fillStyle(0x78956c,.9).fillRect(left?0:480,y-95,160,126);
         const entrance=left?Math.min(160,b.x+(b.halfWidth??0)):Math.max(480,b.x-(b.halfWidth??0));
         this.lots.fillStyle(0xb9b09c,.9).fillRect(left?entrance:480,y-4,left?160-entrance:entrance-480,14);
@@ -611,6 +614,11 @@ class RouteScene extends Phaser.Scene {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
       p.sprite.setY(Math.round(y)).setVisible(y>viewTop-95 && y<viewBottom+100);
     }
+    if(this.buildingEdition!==sim.edition){
+      this.buildingEdition=sim.edition;
+      for(const s of this.scenery)this.houseVisual(s.sprite,s.building);
+      for(const [id,a] of this.houses)this.houseVisual(a.house,BUILDINGS.find(b=>b.id===id)!);
+    }
     for (const s of this.scenery) {
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED;
       s.sprite.setY(Math.round(y)).setVisible(y > viewTop-s.sprite.displayHeight && y < viewBottom + s.sprite.displayHeight);
@@ -626,7 +634,7 @@ class RouteScene extends Phaser.Scene {
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED,
-        visible = y > viewTop-90 && y < viewBottom + 70;
+        visible = y > viewTop-90 && y < viewBottom + a.house.displayHeight;
       const delivered = sim.delivered.has(s.id),
         on = available?.id === s.id;
       const boxX = s.setback ? (s.side === "left" ? 153 : 487) : (s.side === "left" ? 201 : 439);
