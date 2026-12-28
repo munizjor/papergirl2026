@@ -241,18 +241,24 @@ test("fresh route and every retry contain two railway crossings",()=>{
  }
 });
 
-test("retry resets state and rotates all 15 surprise hazards independently",()=>{
- const s=new Simulation(()=>.42),seen=[];
- for(let i=0;i<31;i++){s.start();seen.push(s.editionHazard.kind);
- assert.equal(s.score,0);assert.equal(s.lives,5);assert.equal(s.papers,16);
- s.time=149.99;s.score=100;s.tick(STEP,idle);assert.equal(s.mode,"results");}
- assert.deepEqual(seen.slice(0,15),[...EDITION_HAZARDS]);assert.equal(new Set(seen.slice(15,30)).size,15);
- assert.notEqual(seen[14],seen[15]);assert.notEqual(seen[29],seen[30]);
+test("Houston retries never spawn unapproved road or aerial vehicles",()=>{
+ const allowed=["train","gullwing","birds"];
+ for(const seed of [0,.42,.99]){
+  const s=new Simulation(()=>seed),seen=[];
+  for(let i=0;i<31;i++){s.start();seen.push(s.editionHazard.kind);
+   assert.ok(allowed.includes(s.editionHazard.kind),"Unexpected vehicle: "+s.editionHazard.kind);
+   assert.equal(s.score,0);assert.equal(s.lives,5);assert.equal(s.papers,16);
+   s.time=149.99;s.score=100;s.tick(STEP,idle);assert.equal(s.mode,"results");
+  }
+  assert.deepEqual(seen.slice(0,3),allowed);
+  for(let i=0;i+3<=seen.length;i+=3)assert.equal(new Set(seen.slice(i,i+3)).size,3);
+  for(let i=1;i<seen.length;i++)assert.notEqual(seen[i-1],seen[i]);
+ }
 });
 
 test("each surprise has advance warning; non-train hazards can collide and can be dodged",()=>{
  const s=new Simulation(()=>.42);s.start();
- for(let i=0;i<15;i++){
+ for(let i=0;i<EDITION_HAZARDS.length;i++){
   const h=s.editionHazard,p=editionHazardPose(h,h.at);assert.ok(editionHazardPose(h,h.warningAt).warning);assert.notDeepEqual(editionHazardPose(h,h.at-.4),p);assert.ok(p.visible);
   if(h.kind==="train"){
    s.time=h.at-1.2;s.x=320;s.lives=3;s.tick(.3,idle);assert.ok(s.railWaiting);assert.equal(s.lives,3);
