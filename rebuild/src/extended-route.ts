@@ -144,3 +144,10 @@ for(let i=0;i<30;i++){
  const x=left?(spread?137:128+(i%3)*10):(spread?503:512-(i%3)*10);
  if(!plant("canopy-expansion-"+i,"tree",2+i*(145/29),x,true))throw Error("No safe tree pocket for "+i);
 }
+// Two road-facing perch trees at each railroad wait. Swap the existing
+// left-side tree and hydrant around the second crossing, retaining the
+// same number of props and keeping both ground footprints clear of tracks.
+const railOak=EDGE_PROPS.find(p=>p.id==="prop-41-left")!;
+const railHydrant=EDGE_PROPS.find(p=>p.id==="extended-prop-8")!;
+[railOak.at,railHydrant.at]=[railHydrant.at,railOak.at];
+railOak.x=137;

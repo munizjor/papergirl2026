@@ -68,3 +68,26 @@ test("road-facing roof anchors remain within the centered narrow portrait viewpo
   assert.ok(left.x>=95&&right.x<=545,JSON.stringify({frame,left,right}));
  }
 });
+
+test("each railroad wait gets anchored tree landings with alternating count and entry directions",()=>{
+ const f=new HeronFlock(()=>.1),c=context();c.perches=[{id:"left",kind:"tree",x:200,y:352,depth:8.4},{id:"right",kind:"tree",x:431,y:390,depth:8.5}];
+ c.railTargets=["left","right"];c.spawning=false;
+ const counts:number[]=[],directions:number[]=[];
+ for(const rail of [50,102,50,102]){
+  if(rail===50)f.reset();
+  c.railApproach=rail;c.railId=undefined;ticks(f,c,150);
+  c.railId=rail;const arrived=new Map<number,{direction:number;perchId?:string;at:number}>();
+  for(let i=0;i<160;i++){f.step(dt,c);assert.ok(f.count<=2);for(const p of f.poses(c))if(p.rail===rail&&p.stage==="perched"&&!arrived.has(p.id))arrived.set(p.id,{direction:p.direction,perchId:p.perchId,at:i*dt});}
+  const a=[...arrived.values()];assert.ok(a.length>=1&&a.length<=2);assert.equal(new Set(a.map(x=>x.perchId)).size,a.length);
+  assert.ok(a.every(x=>x.at<2.5));
+  if(a.length===2){assert.notEqual(a[0].direction,a[1].direction);assert.ok(a[1].at-a[0].at>.2);}
+  counts.push(a.length);directions.push(a[0].direction);
+  c.railApproach=undefined;c.railId=undefined;ticks(f,c,600);
+ }
+ assert.deepEqual(counts,[1,2,1,2]);assert.deepEqual(directions,[1,-1,1,-1]);
+});
+test("rail approach releases ordinary perches smoothly and reserves room for a rail landing",()=>{
+ const f=new HeronFlock(()=>.1),c=context("tree");ticks(f,c,650);assert.ok(f.count>0);
+ c.railApproach=50;c.spawning=false;ticks(f,c,125);assert.equal(f.count,0);assert.equal(f.reserved.size,0);
+ c.railId=50;c.railTargets=["a"];ticks(f,c,150);assert.ok(f.poses(c).some(p=>p.stage==="perched"&&p.rail===50));
+});

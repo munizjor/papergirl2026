@@ -39,7 +39,7 @@ test("roots near sidewalk are cropped and grounded while yard trees retain roots
 
 
 test("selected oaks overhang the asphalt without moving any trunk",()=>{
- assert.equal(STREET_CANOPY_IDS.length,23);
+ assert.equal(STREET_CANOPY_IDS.length,26);
  for(const id of STREET_CANOPY_IDS){
   const p=EDGE_PROPS.find(p=>p.id===id)!;
   assert.equal(p.kind,"tree");assert.ok(streetCanopy(id));
@@ -85,10 +85,10 @@ test("all 74 oaks match visible root footprints across every edition frame, incl
  }
 });
 
-test("30 new oaks have safe grounds and ten broad canopies reach the center of the road",()=>{
+test("30 new oaks have safe grounds and eleven broad canopies reach the center of the road",()=>{
  const trees=EDGE_PROPS.filter(p=>p.id.startsWith("canopy-expansion-"));
  assert.equal(trees.length,30);
- assert.equal(trees.filter(p=>streetCanopy(p.id)).length,10);
+ assert.equal(trees.filter(p=>streetCanopy(p.id)).length,11);
  assert.equal(trees.filter(p=>p.x<320).length,15);
  for(const p of trees)for(let e=1;e<=5;e++){
   const v=oakVisual(p.id,p.x,e),r=oakRootBounds(p.id,p.x,315,e);

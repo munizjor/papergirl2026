@@ -12,7 +12,7 @@ import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, refillBundleY, railroadCrossingY, type Building } from "./extended-route.ts";
 import { DAWN,dawnEnabled,dawnVisible,lampPose,lampDepths,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
-import { oakVisual,sceneryGroundDepth,sceneryOverlayDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
+import { oakVisual,sceneryGroundDepth,sceneryOverlayDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT,RAIL_PERCH_OAK_IDS } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { gameplayCameraLayout, portraitScrollLeft, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
@@ -380,7 +380,8 @@ class RouteScene extends Phaser.Scene {
     // Keep the decorative birds clear of player, active delivery marker and
     // the HUD/notice. Their rendering is below game cue layers, never collidable.
     avoid.push({x:sim.x-20,y:PLAYER_Y-45,w:40,h:56});
-    const ctx:HeronContext={bounds:{left:cameraLeft,right:cameraLeft+viewWidth,top:viewTop,bottom:viewBottom},perches,scrollSpeed:sim.railWaiting||sim.recoveryPhase?0:sim.speedFactor*ROAD_SPEED,spawning:sim.mode==="playing"&&!sim.railWaiting&&!sim.recoveryPhase&&!sim.storyApproaching,avoid};
+    const rail=sim.railroadWarning?.at, railTargets=rail===50?RAIL_PERCH_OAK_IDS.slice(0,2):RAIL_PERCH_OAK_IDS.slice(2);
+    const ctx:HeronContext={railApproach:rail,railId:sim.railWaiting?rail:undefined,railTargets,bounds:{left:cameraLeft,right:cameraLeft+viewWidth,top:viewTop,bottom:viewBottom},perches,scrollSpeed:sim.railWaiting||sim.recoveryPhase?0:sim.speedFactor*ROAD_SPEED,spawning:sim.mode==="playing"&&!sim.railWaiting&&!sim.recoveryPhase&&!sim.storyApproaching,avoid};
     if(dt>0)this.herons.step(dt,ctx);
     const poses=this.herons.poses(ctx);
     for(let i=0;i<this.heronSprites.length;i++){
