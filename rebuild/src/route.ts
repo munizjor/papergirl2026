@@ -55,12 +55,9 @@ export const HOUSTON_ROUTE: {
     { id: "cross-main", at: 43.05, intersectionAt: 42.6, lane: 3, kind: "car", movement: "cross", fromSide: "right", art:"delorean" },
     { id: "turn-oak", at: 70.2, intersectionAt: 70.7, lane: 1, kind: "car", movement: "turn", fromSide: "left", direction: "oncoming" },
     { id: "h1", at: 22.7, lane: 4, kind: "mailbox" },
-    { id: "h2", at: 27, lane: 0, kind: "dog" },
     { id: "h3", at: 34, lane: 1, kind: "car", direction: "oncoming" },
-    { id: "h4", at: 40.0, lane: 4, kind: "cat" },
     { id: "h5", at: 48, lane: 0, kind: "tree" },
     { id: "h6", at: 55, lane: 3, kind: "car", direction: "same" },
-    { id: "h8", at: 73.3, lane: 4, kind: "dog" },
     { id: "h9", at: 80, lane: 1, kind: "car", direction: "oncoming" },
     { id: "h11", at: 50, lane: 4, kind: "mailbox" },
     { id: "h13", at: 74.2, lane: 0, kind: "tree" },
@@ -154,7 +151,16 @@ for(let i=0;i<59;i++){
     if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side&&Math.abs(s.at-at)<1.35)) continue;
     if(BUILDINGS.some(b=>Math.abs(b.x-x)<width(b)+20 && Math.abs(b.at-at)*90<depth(b)+18)) continue;
     if(HOUSTON_ROUTE.hazards.some(h=>h.kind!=="car"&&Math.abs(h.at-at)<.75&&Math.abs((h.x??[188,245,320,395,452][h.lane])-x)<45)) continue;
-    EDGE_PROPS.push({id:`prop-${i}-${side}`,at,x,kind,solid:kind!=="flowerbed"});
+    // Three formerly decorative flowerbeds become additional oaks in gaps;
+    // remove the other standalone flowerbeds. Planted borders baked into
+    // house artwork remain part of the buildings.
+    const id=`prop-${i}-${side}`;
+    if(kind==="flowerbed"){
+      if(["prop-6-right","prop-20-left","prop-36-right"].includes(id))
+        EDGE_PROPS.push({id,at,x,kind:"tree",solid:true});
+      continue;
+    }
+    EDGE_PROPS.push({id,at,x,kind,solid:true});
   }
 }
 

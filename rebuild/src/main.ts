@@ -5,7 +5,7 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
-import { oakVisual,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
+import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
@@ -264,10 +264,13 @@ class RouteScene extends Phaser.Scene {
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number; id:string; tree:boolean }[] = [];
   private oakShadows!:Phaser.GameObjects.Graphics;
-  private styleOak(sprite:Phaser.GameObjects.Image,id:string,x:number){
+  private styleOak(sprite:Phaser.GameObjects.Image,id:string,x:number,y=0){
     const v=oakVisual(id,x,sim.edition);
     if(sprite.texture.key!=="houston-oaks"||Number(sprite.frame.name)!==v.frame) sprite.setTexture("houston-oaks",v.frame);
-    sprite.setDisplaySize(v.width,v.height).setOrigin(v.origin,1).setFlipX(v.flip).setDepth(3.5);
+    sprite.setDisplaySize(v.width,v.height).setOrigin(v.origin,1).setFlipX(v.flip).setDepth(sceneryGroundDepth(y));
+    if(v.rootCrop)sprite.setCrop(0,0,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT-v.rootCrop);
+    else sprite.setCrop();
+    sprite.setY(Math.round(y+v.groundOffset));
     return v;
   }
   private oakShadow(id:string,x:number,y:number){
@@ -324,7 +327,6 @@ class RouteScene extends Phaser.Scene {
       "skyline",
       "newsbox",
       "streetlamp",
-      "flowerbed",
       "mailbox",
       "target",
       "target-done",
@@ -341,11 +343,7 @@ class RouteScene extends Phaser.Scene {
       "bin",
       "hydrant",
       "paper",
-      "dog0",
-      "dog1",
-      "dog2",
-      "dog3",
-      "cat0", "cat1", "cat2", "cat3",
+      ...(["dog","cat"] as const).filter(kind=>HOUSTON_ROUTE.hazards.some(h=>h.kind===kind)).flatMap(kind=>[0,1,2,3].map(i=>kind+i)),
       "rider0",
       "rider1",
       "rider2",
@@ -631,7 +629,7 @@ class RouteScene extends Phaser.Scene {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
       const visible=y>viewTop-95 && y<viewBottom+(p.tree?140:100);
       p.sprite.setY(Math.round(y)).setVisible(visible);
-      if(p.tree&&visible){this.styleOak(p.sprite,p.id,p.sprite.x);this.oakShadow(p.id,p.sprite.x,y);}
+      if(p.tree&&visible){this.styleOak(p.sprite,p.id,p.sprite.x,y);this.oakShadow(p.id,p.sprite.x,y);}
     }
     if(this.buildingEdition!==sim.edition){
       this.buildingEdition=sim.edition;
@@ -640,7 +638,7 @@ class RouteScene extends Phaser.Scene {
     }
     for (const s of this.scenery) {
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED;
-      s.sprite.setY(Math.round(y)).setVisible(y > viewTop-s.sprite.displayHeight && y < viewBottom + s.sprite.displayHeight);
+      s.sprite.setY(Math.round(y)).setDepth(sceneryGroundDepth(y)).setVisible(y > viewTop-s.sprite.displayHeight && y < viewBottom + s.sprite.displayHeight);
       s.landmarkLabel?.setY(Math.round(y+36)).setVisible(y+36>viewTop&&y+36<viewBottom);
     }
     const next = HOUSTON_ROUTE.subscribers.find(
@@ -658,7 +656,7 @@ class RouteScene extends Phaser.Scene {
       const boxX = s.setback ? (s.side === "left" ? 153 : 487) : (s.side === "left" ? 201 : 439);
       for (const obj of Object.values(a)) obj.setVisible(visible);
       if (!visible) continue;
-      a.house.y = y;
+      a.house.setY(y).setDepth(sceneryGroundDepth(y));
 
       a.box.y = y;
       a.tag.y = y - 34;
@@ -685,7 +683,7 @@ class RouteScene extends Phaser.Scene {
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
         visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + (h.kind==="tree"?140:80);
       a.sprite.setVisible(visible).setPosition(x, y);
-      if(h.kind==="tree"&&visible){this.styleOak(a.sprite,h.id,x);this.oakShadow(h.id,x,y);}
+      if(h.kind==="tree"&&visible){this.styleOak(a.sprite,h.id,x,y);this.oakShadow(h.id,x,y);}
       if(pose) {
         const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);

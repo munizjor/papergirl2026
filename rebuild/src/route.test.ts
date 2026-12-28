@@ -93,7 +93,8 @@ test("the route has three candidate paths for the rare DeLorean sighting",()=>{
  assert.ok(cars.some(h=>h.movement==="cross"));assert.ok(cars.some(h=>h.movement==="turn"));
 });
 
-test("the Houston route has no trash-can obstacles while other street hazards remain",()=>{
- assert.ok(!HOUSTON_ROUTE.hazards.some(h=>h.kind==="trash"));
- for(const kind of ["car","dog","cat","mailbox","tree"])assert.ok(HOUSTON_ROUTE.hazards.some(h=>h.kind===kind),kind);
+test("the Houston route pauses trash cans, dogs, cats and standalone flowerbeds; other hazards remain",()=>{
+ for(const kind of ["trash","dog","cat"])assert.ok(!HOUSTON_ROUTE.hazards.some(h=>h.kind===kind),kind);
+ assert.ok(!EDGE_PROPS.some(p=>p.kind==="flowerbed"));
+ for(const kind of ["car","mailbox","tree"])assert.ok(HOUSTON_ROUTE.hazards.some(h=>h.kind===kind),kind);
 });

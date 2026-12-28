@@ -10,6 +10,17 @@ export function oakVisual(id:string,x:number,edition:number){
  const trunk=TRUNK_X[frame],left=x<320;
  const flip=left?trunk<.5:trunk>.5;
  const origin=flip?1-trunk:trunk;
- return {frame,flip,origin,width:OAK_WIDTH,height:OAK_WIDTH*OAK_FRAME_HEIGHT/OAK_FRAME_WIDTH,
+ // Cut the very bottom root strip when the roots reach the public
+ // sidewalk; compensate vertically so the visible trunk still meets ground.
+ const rootCrop=x>=145&&x<=200||x>=440&&x<=495?7:0;
+ return {frame,flip,origin,width:OAK_WIDTH,height:OAK_WIDTH*OAK_FRAME_HEIGHT/OAK_FRAME_WIDTH,rootCrop,
+   groundOffset:rootCrop*OAK_WIDTH/OAK_FRAME_WIDTH,
    shadowX:x+(.5-origin)*OAK_WIDTH,shadowWidth:OAK_WIDTH*.89};
+}
+
+
+// Sort houses and tree trunks by the same projected ground point. Lower
+// (closer) objects draw in front, while roots and shadows remain grounded.
+export function sceneryGroundDepth(y:number){
+ return 2+Math.max(-.45,Math.min(.85,y/1000));
 }

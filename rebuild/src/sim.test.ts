@@ -140,7 +140,10 @@ test("oncoming and same-direction cars travel at independent world speeds", () =
   assert.equal(s.hazardY(oncoming),PLAYER_Y);
 });
 test("dogs and cats pursue laterally for a bounded period, then retreat", () => {
-  for (const h of HOUSTON_ROUTE.hazards.filter(isAnimal)) {
+  // Dormant AI remains covered so re-enabling animals later is safe.
+  const animals=[{id:"qa-dog",at:27,lane:0,kind:"dog"},{id:"qa-cat",at:40,lane:4,kind:"cat"}] as const;
+  HOUSTON_ROUTE.hazards.push(...animals);
+  try { for (const h of animals) {
     const s = new Simulation(); s.start(); s.time=h.at-0.71;
     const base=s.hazardBaseX(h);
     s.tick(STEP,idle);
@@ -151,7 +154,7 @@ test("dogs and cats pursue laterally for a bounded period, then retreat", () => 
     advance(s,h.at+3);
     assert.ok(!s.chasing(h));
     assert.ok(Math.abs(s.hazardX(h)-base)<3);
-  }
+  } } finally {HOUSTON_ROUTE.hazards.splice(-animals.length);}
 });
 
 test("traffic is visible immediately and frequently throughout the route",()=>{
