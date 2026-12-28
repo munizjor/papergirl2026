@@ -10,7 +10,7 @@ test("dawn is a fixed route grade with a development-only comparison switch",()=
 });
 test("street lamps have mirrored pitches, exact world anchored emitters, and short smooth falloff",()=>{
  const a=lampPose(141,300),b=lampPose(499,300);
- assert.equal(a.headX,153);assert.equal(b.headX,487);assert.equal(a.headY,b.headY);
+ assert.equal(a.headX,162);assert.equal(b.headX,478);assert.equal(a.headY,b.headY);
  assert.equal(a.groundX,a.headX);assert.equal(b.groundX,b.headX);
  assert.equal(lightWeight(0),DAWN.intensity);assert.ok(lightWeight(.5)<DAWN.intensity);assert.equal(lightWeight(1),0);assert.equal(lightWeight(2),0);
  const px=poolPixels(DAWN.radiusX,DAWN.radiusY,DAWN.lamp,DAWN.intensity);
@@ -18,11 +18,11 @@ test("street lamps have mirrored pitches, exact world anchored emitters, and sho
  assert.equal(px.rgba[3],0);
  assert.equal(px.rgba[(DAWN.radiusY*px.w+DAWN.radiusX)*4+3],Math.round(DAWN.intensity*255));
 });
-test("seven original lamps plus four deterministic additions leave sidewalk and deliveries clear",()=>{
+test("all 21 lamps occupy deterministic grass verge locations and leave deliveries clear",()=>{
  const lamps=EDGE_PROPS.filter(p=>p.kind==="streetlamp"), added=lamps.filter(p=>p.id.startsWith("dawn-lamp-"));
- assert.equal(lamps.length,11);assert.equal(added.length,4);assert.equal(new Set(lamps.map(p=>p.id)).size,11);
+ assert.equal(lamps.length,21);assert.equal(added.length,14);assert.equal(new Set(lamps.map(p=>p.id)).size,21);
  for(const p of added){
-  assert.equal(p.solid,false);
+  assert.equal(p.solid,true);
   assert.ok(p.x<160||p.x>480);
   assert.ok(!HOUSTON_ROUTE.subscribers.some(s=>s.side===(p.x<320?"left":"right")&&Math.abs(s.at-p.at)<1.25));
   assert.ok(!INTERSECTIONS.some(j=>Math.abs(j.at-p.at)<1.65));
@@ -34,4 +34,12 @@ test("vehicles receive a restrained warm accent only inside a lamp pool",()=>{
  assert.equal(dawnVehicleTint(0),DAWN.ambient);
  assert.ok((dawnVehicleTint(DAWN.intensity)>>16)>(DAWN.ambient>>16));
  assert.equal(dawnVehicleTint(1),dawnVehicleTint(100));
+});
+
+
+test("streetlight overhang extends toward the sidewalk but only base is collidable",()=>{
+ const left=lampPose(150,300),right=lampPose(490,300);
+ assert.ok(left.headX>=160&&left.headX<205);
+ assert.ok(right.headX<=480&&right.headX>435);
+ assert.ok(DAWN.headHeight>=49);
 });

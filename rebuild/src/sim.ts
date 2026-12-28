@@ -1,5 +1,6 @@
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 import { TRAIN_STOP_LEAD, trainConsist, trainPoses, trainCleared, type FreightKind } from "./train.ts";
+import {LAMP_POLE_HIT_X,LAMP_POLE_HIT_Y} from "./lighting.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, type EditionHazardKind } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
@@ -446,8 +447,8 @@ export class Simulation {
         Math.abs(this.x-b.x) < (b.halfWidth ?? 36*b.scale)+10 &&
         Math.abs(this.y(b.at)-PLAYER_Y-9) < (b.halfDepth ?? 20*b.scale)+8);
       const prop = EDGE_PROPS.find(p => p.solid && !this.hit.has(p.id) &&
-        Math.abs(this.x-p.x) < (p.kind==="tree"?23:18) &&
-        Math.abs(this.y(p.at)-PLAYER_Y) < 17);
+        Math.abs(this.x-p.x) < (p.kind==="tree"?23:p.kind==="streetlamp"?LAMP_POLE_HIT_X:18) &&
+        Math.abs(this.y(p.at)-PLAYER_Y) < (p.kind==="streetlamp"?LAMP_POLE_HIT_Y:17));
       if (building || prop) {
         this.hit.add((building ?? prop)!.id);
         this.lives--;

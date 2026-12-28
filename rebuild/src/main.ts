@@ -268,7 +268,7 @@ class RouteScene extends Phaser.Scene {
   private dawnAmbient!:Phaser.GameObjects.Rectangle;
   private dawnWasLit=false;
   private readonly dawnOn=dawnEnabled(import.meta.env.DEV,new URLSearchParams(location.search).get("lighting"));
-  private lamps:{at:number;x:number;pool:Phaser.GameObjects.Image;halo:Phaser.GameObjects.Image;bulb:Phaser.GameObjects.Rectangle}[]=[];
+  private lamps:{at:number;x:number;pool:Phaser.GameObjects.Image;overhang:Phaser.GameObjects.Image;halo:Phaser.GameObjects.Image;bulb:Phaser.GameObjects.Rectangle}[]=[];
   private createLightTexture(key:string,rx:number,ry:number,color:number,intensity:number){
     if(this.textures.exists(key))return;
     const p=poolPixels(rx,ry,color,intensity),texture=this.textures.createCanvas(key,p.w,p.h);
@@ -426,8 +426,12 @@ class RouteScene extends Phaser.Scene {
         sprite.setOrigin(p.originX,p.originY).setScale(1).setDepth(2.9);
         this.lamps.push({at:prop.at,x:prop.x,
           pool:this.add.image(p.groundX,0,"dawn-pool").setDepth(.92).setVisible(false),
-          halo:this.add.image(p.headX,0,"dawn-halo").setDepth(3.05).setVisible(false),
-          bulb:this.add.rectangle(p.headX,0,5,2,DAWN.emitter).setDepth(3.06).setVisible(false)});
+          // The arm, head and upper end of the pole render over cars and
+          // rider, while the slender pole remains grounded in the world.
+          overhang:this.add.image(prop.x,0,"dawn-streetlights",p.frame).setOrigin(p.originX,p.originY)
+            .setCrop(0,0,DAWN.lampWidth,17).setDepth(8.5).setVisible(false),
+          halo:this.add.image(p.headX,0,"dawn-halo").setDepth(8.51).setVisible(false),
+          bulb:this.add.rectangle(p.headX,0,5,2,DAWN.emitter).setDepth(8.52).setVisible(false)});
       }
       if(tree){
         this.styleOak(sprite,prop.id,prop.x);
@@ -717,7 +721,9 @@ class RouteScene extends Phaser.Scene {
       lamp.pool.setPosition(Math.round(p.groundX),Math.round(p.groundY)).setVisible(groundVisible);
       // Only emit the bright post-grade lens where no building or oak
       // occludes it. The underlying baked lens still renders in world order.
-      const headVisible=lit&&p.headY>viewTop-7&&p.headY<viewBottom+7;
+      const headInView=p.headY>viewTop-8&&p.headY<viewBottom+8;
+      lamp.overhang.setPosition(lamp.x,Math.round(y)).setVisible(headInView);
+      const headVisible=lit&&headInView;
       const occluded=headVisible&&(
         this.scenery.some(b=>b.sprite.visible&&b.sprite.getBounds().contains(p.headX,p.headY))||
         this.props.some(b=>b.tree&&b.sprite.visible&&b.sprite.getBounds().contains(p.headX,p.headY))||

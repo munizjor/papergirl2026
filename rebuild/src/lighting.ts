@@ -6,15 +6,16 @@ export const DAWN = {
  radiusX:43,
  radiusY:30,
  intensity:.74,
- headOffset:12,
- headHeight:39,
- lampWidth:28,lampHeight:54,
+ headOffset:21,
+ headHeight:49,
+ lampWidth:38,lampHeight:64,
 } as const;
+export const LAMP_POLE_HIT_X=11, LAMP_POLE_HIT_Y=12;
 export function dawnEnabled(dev:boolean,request:string|null){return !(dev&&request==="off");}
 export function dawnVisible(mode:string,enabled:boolean){return enabled&&(mode==="playing"||mode==="paused");}
 export function lampPose(x:number,y:number){
  const left=x<320,dir=left?1:-1;
- return {frame:left?0:1,originX:left?10/28:18/28,originY:51/54,
+ return {frame:left?0:1,originX:left?10/38:27/38,originY:61/64,
    headX:x+dir*DAWN.headOffset,headY:y-DAWN.headHeight,
    groundX:x+dir*DAWN.headOffset,groundY:y+1};
 }

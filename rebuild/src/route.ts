@@ -170,12 +170,15 @@ for(const [id,at,x] of [
  ["oak-extra-right-1",1.5,499],["oak-extra-right-46",46.5,499],["oak-extra-right-89",89,499]
 ] as const)EDGE_PROPS.push({id,at,x,kind:"tree",solid:true});
 
-// Four new dawn fixtures (+50%, rounded up from seven). The bases sit in
-// existing verge gaps and stay non-solid to preserve delivery and collisions.
+// Four original dawn additions and ten more fixtures. All bases stay on
+// the grass verge, never on the sidewalk or roadway. The pole alone is solid.
 for(const [id,at,x] of [
  ["dawn-lamp-19",19,499],["dawn-lamp-29",29,141],
- ["dawn-lamp-45",45.5,155],["dawn-lamp-72",72.5,499]
-] as const)EDGE_PROPS.push({id,at,x,kind:"streetlamp",solid:false});
+ ["dawn-lamp-45",45.5,155],["dawn-lamp-72",72.5,499],
+ ["dawn-lamp-89",89,150],["dawn-lamp-40",40.75,490],["dawn-lamp-24",24.25,490],
+ ["dawn-lamp-61",61.5,490],["dawn-lamp-76",76.25,150],["dawn-lamp-85",85.5,490],
+ ["dawn-lamp-49",49.5,150],["dawn-lamp-68",68.75,490],["dawn-lamp-12",12,490],["dawn-lamp-33",33,150]
+] as const)EDGE_PROPS.push({id,at,x,kind:"streetlamp",solid:true});
 
 // One unusual encounter per edition, in a subscriber-free stretch of the road.
 // The signed railroad crossing opens Edition 1; the gullwing follows in Edition 2.

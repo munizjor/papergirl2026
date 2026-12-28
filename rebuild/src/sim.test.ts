@@ -427,3 +427,12 @@ test("canopy overhangs never hit the rider; only contact at the trunk costs a li
  const trunk2=new Simulation();trunk2.start();trunk2.time=hazard.at-STEP;trunk2.x=trunk2.hazardX(hazard);trunk2.invuln=0;
  trunk2.tick(STEP,idle);assert.ok(trunk2.hit.has(hazard.id));
 });
+
+
+test("streetlight base costs a life while the rider passes harmlessly below the arm",()=>{
+ const lamp=EDGE_PROPS.find(p=>p.id==="prop-1-left")!;
+ const under=new Simulation();under.start();under.time=lamp.at-STEP;under.x=lamp.x+21;under.invuln=0;
+ under.tick(STEP,idle);assert.ok(!under.hit.has(lamp.id));assert.equal(under.lives,3);
+ const crash=new Simulation();crash.start();crash.time=lamp.at-STEP;crash.x=lamp.x;crash.invuln=0;
+ crash.tick(STEP,idle);assert.ok(crash.hit.has(lamp.id));assert.equal(crash.lives,2);
+});
