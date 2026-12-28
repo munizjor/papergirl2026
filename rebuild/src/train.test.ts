@@ -34,3 +34,24 @@ test("engine-only and four, ten, fifteen, or twenty car trains are selected with
   assert.ok(elapsed>1&&elapsed<15);assert.equal(s.railWaiting,false);assert.equal(s.trainPoses().length,0);
  }
 });
+
+import {RAILROAD_CROSSINGS,HOUSTON_ROUTE} from "./route.ts";
+test("two independent train crossings stop each edition, including non-train surprise editions",()=>{
+ for(const edition of [1,2,3,15,16]){
+  const s=new Simulation(()=>0);s.start();s.edition=edition;
+  for(const [i,h] of RAILROAD_CROSSINGS.entries()){
+   s.time=h.at-1.2;s.x=320;s.invuln=0;
+   assert.equal(s.railroadWarning?.at,h.at);
+   s.tick(.3,all);assert.ok(s.railWaiting);assert.equal(s.time,h.at-1.05);
+   const state=[s.time,s.x,s.lives,s.papers,s.score];
+   assert.ok(PLAYER_Y-s.trainPoses()[0].y>90);
+   s.tick(.4,all);assert.deepEqual([s.time,s.x,s.lives,s.papers,s.score],state);
+   let guard=0;while(s.railWaiting&&guard++<1200)s.tick(STEP,all);
+   assert.ok(!s.railWaiting);assert.equal(s.completedCrossings,i+1);assert.deepEqual([s.time,s.x,s.lives,s.papers,s.score],state);
+   s.tick(.2,idle);assert.ok(s.time>state[0]);assert.ok(!s.railWaiting);
+  }
+  assert.equal(s.completedCrossings,2);
+  s.time=HOUSTON_ROUTE.duration-.005;s.x=320;s.tick(STEP,idle);
+  if(edition>1){assert.equal(s.mode,"edition");s.tick(2.5,idle);assert.equal(s.completedCrossings,0);}
+ }
+});

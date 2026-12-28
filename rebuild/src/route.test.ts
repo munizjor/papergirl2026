@@ -129,3 +129,17 @@ test("refill stacks fit entirely on the intended sidewalks, with original times"
   assert.ok(!EDGE_PROPS.some(p=>Math.abs(p.x-b.x)<28&&Math.abs(p.at-b.at)<.45));
  }
 });
+
+test("both railroad corridors have independently positioned signs and clear scenery in each edition",()=>{
+ const crossings=route.RAILROAD_CROSSINGS;
+ assert.deepEqual(crossings.map(h=>h.at),[14,64.2]);
+ const ids=new Set<string>();
+ for(const h of crossings){
+  assert.ok(!BUILDINGS.some(b=>!b.subscriber&&!b.art?.startsWith("landmark-")&&Math.abs(b.at-h.at)<1.05));
+  assert.ok(!EDGE_PROPS.some(p=>Math.abs(p.at-h.at)<.55));
+  assert.ok(!HOUSTON_ROUTE.subscribers.some(s=>Math.abs(s.at-h.at)<1.5));
+  assert.ok(!HOUSTON_ROUTE.intersections.some(s=>Math.abs(s.at-h.at)<2));
+  for(const sign of route.railroadSigns(h)){assert.ok(!ids.has(sign.id));ids.add(sign.id);}
+ }
+ assert.equal(ids.size,6);
+});

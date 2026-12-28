@@ -2,9 +2,10 @@ import type Phaser from "phaser";
 import { railroadCrossingY, railroadSigns, railroadSignY, type EditionHazard } from "./route.ts";
 
 /** Paint the unbroken rail corridor in world coordinates, including the sidewalks. */
-export function drawRailroad(g:Phaser.GameObjects.Graphics, hazard:EditionHazard, time:number, viewTop:number, viewBottom:number, width:number) {
+export function drawRailroad(g:Phaser.GameObjects.Graphics, hazards:readonly EditionHazard[], time:number, viewTop:number, viewBottom:number, width:number) {
   g.clear();
-  if(hazard.kind!=="train") return;
+  for(const hazard of hazards){
+  if(hazard.kind!=="train") continue;
   const y=Math.round(railroadCrossingY(hazard,time));
   if(y>=viewTop-36&&y<=viewBottom+36){
     // Gravel bed, timber sleepers, and double steel rails continue across the entire scene.
@@ -26,13 +27,14 @@ export function drawRailroad(g:Phaser.GameObjects.Graphics, hazard:EditionHazard
     }
   }
 }
+}
 
 /** Three roadside signs are separate scenery, not baked into the rail bed.
  * The bottom of each post is the anchor; the bases never touch the road,
  * sidewalk, or ties. Draw them above near-ground scenery for legibility. */
-export function drawRailroadSigns(g:Phaser.GameObjects.Graphics,hazard:EditionHazard,time:number,viewTop:number,viewBottom:number){
+export function drawRailroadSigns(g:Phaser.GameObjects.Graphics,hazards:readonly EditionHazard[],time:number,viewTop:number,viewBottom:number){
  g.clear();
- for(const sign of railroadSigns(hazard)){
+ for(const hazard of hazards)for(const sign of railroadSigns(hazard)){
   const x=sign.x,y=Math.round(railroadSignY(sign,time));
   if(y<viewTop-4||y>viewBottom+sign.height)continue;
   g.fillStyle(0x23342d,.35).fillEllipse(x,y+1,17,6);

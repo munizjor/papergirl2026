@@ -5,7 +5,7 @@ import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, refillBundleY, type Building } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, refillBundleY, railroadCrossingY, type Building } from "./route.ts";
 import { DAWN,dawnEnabled,dawnVisible,lampPose,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
 import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
@@ -314,7 +314,7 @@ class RouteScene extends Phaser.Scene {
   private railroad!: Phaser.GameObjects.Graphics;
   private railroadSigns!:Phaser.GameObjects.Graphics;
   private freight!: Phaser.GameObjects.Graphics;
-  private plantedFoot!: Phaser.GameObjects.Graphics;
+  private railEngine!: Phaser.GameObjects.Image;
   private lastRailWaiting=false;
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number; id:string; tree:boolean }[] = [];
@@ -421,6 +421,7 @@ class RouteScene extends Phaser.Scene {
     this.load.spritesheet("dawn-streetlights",base+"dawn-streetlights.png",{frameWidth:DAWN.lampWidth,frameHeight:DAWN.lampHeight});
     this.load.spritesheet("houston-oaks",base+"houston-oaks.png",{frameWidth:OAK_FRAME_WIDTH,frameHeight:OAK_FRAME_HEIGHT});
     this.load.spritesheet("houston-buildings",base+"houston-buildings.png",{frameWidth:BUILDING_FRAME_WIDTH,frameHeight:BUILDING_FRAME_HEIGHT});
+    this.load.image("tito-rider-wait",artBase+"tito-rider-wait.png");
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -572,7 +573,7 @@ class RouteScene extends Phaser.Scene {
       .setOrigin(0.5, 0.96)
       .setScale(RIDER_SCALE)
       .setDepth(8);
-    this.plantedFoot=this.add.graphics().setDepth(8.1);
+    this.railEngine=this.add.image(0,0,"edition-train").setDisplaySize(48,192).setRotation(Math.PI/2).setDepth(5.5).setVisible(false);
     this.paper = this.add
       .image(320, PLAYER_Y, "paper")
       .setScale(0.8)
@@ -730,7 +731,7 @@ class RouteScene extends Phaser.Scene {
         this.junctionMarkings.fillRect(449,yy,18,9);
       }
     }
-    if(sim.mode==="title"){this.railroad.clear();this.railroadSigns.clear();}else{drawRailroad(this.railroad,sim.editionHazard,t,viewTop,viewBottom,W);drawRailroadSigns(this.railroadSigns,sim.editionHazard,t,viewTop,viewBottom);}
+    if(sim.mode==="title"){this.railroad.clear();this.railroadSigns.clear();}else{drawRailroad(this.railroad,RAILROAD_CROSSINGS,t,viewTop,viewBottom,W);drawRailroadSigns(this.railroadSigns,RAILROAD_CROSSINGS,t,viewTop,viewBottom);}
     this.oakShadows.clear();
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
@@ -875,17 +876,21 @@ class RouteScene extends Phaser.Scene {
     if (story.stage === "horn" && this.lastStoryStage !== "horn") audio.horn();
     this.lastStoryStage = story.stage;
     const surprise=sim.editionHazard, special=sim.editionPose();
-    const specialVisible=sim.mode!=="title" && special.visible && special.x > -150 && special.x < W+150 && special.y > viewTop-125 && special.y < viewBottom+125;
+    const specialVisible=sim.mode!=="title" && surprise.kind!=="train" && special.visible && special.x > -150 && special.x < W+150 && special.y > viewTop-125 && special.y < viewBottom+125;
     this.special.setVisible(specialVisible).setTexture(surprise.kind==="gullwing"?"delorean-front":"edition-"+surprise.kind)
       .setDisplaySize(special.width,special.height).setRotation(surprise.kind==="gullwing"?0:special.angle)
       .setPosition(special.x,special.y-special.altitude);
-    drawFreightCars(this.freight,waiting?sim.trainPoses():[],W);
+    const train=waiting?sim.trainPoses():[];
+    const engine=train[0];
+    this.railEngine.setVisible(!!engine&&engine.x>-150&&engine.x<W+150);
+    if(engine)this.railEngine.setPosition(engine.x,engine.y);
+    drawFreightCars(this.freight,train,W);
     this.specialShadow.setVisible(specialVisible&&surprise.kind!=="train").setPosition(special.x,special.y)
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
-    const railWarning=surprise.kind==="train"&&special.warning&&sim.mode!=="title";
+    const railWarning=!!sim.railroadWarning&&sim.mode!=="title";
     this.specialWarning.setVisible(railWarning||(specialVisible&&special.warning))
       .setFontSize(railWarning?15:9).setText(railWarning?(waiting?"TRAIN PASSING • WAIT":"RAILROAD CROSSING AHEAD!"):surprise.name.toUpperCase()+"!")
-      .setPosition(railWarning?cameraLeft+viewWidth/2:Math.max(cameraLeft+100,Math.min(cameraLeft+viewWidth-100,special.x)),railWarning?viewTop+70:Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
+      .setPosition(railWarning?cameraLeft+viewWidth/2:Math.max(cameraLeft+100,Math.min(cameraLeft+viewWidth-100,special.x)),railWarning?Math.max(viewTop+40,Math.min(viewBottom-50,railroadCrossingY(sim.railroadWarning!,t)-65)):Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const y=refillBundleY(b,t);
       this.bundles[i].setPosition(b.x,Math.round(y))
@@ -903,17 +908,8 @@ class RouteScene extends Phaser.Scene {
     this.player
       .setX(Math.round(sim.x))
       .setY(Math.round(PLAYER_Y - altitude))
-      .setTexture(waiting?"tito-rider0":"tito-rider" + ((controls.active("left") ? 3 : controls.active("right") ? 6 : 0) + (Math.floor(t * 10) % 3)))
+      .setTexture(waiting?"tito-rider-wait":"tito-rider" + ((controls.active("left") ? 3 : controls.active("right") ? 6 : 0) + (Math.floor(t * 10) % 3)))
       .setAlpha(sim.invuln > 0 && Math.floor(t * 12) % 2 === 0 ? 0.45 : 1);
-    this.plantedFoot.clear();
-    if(waiting){
-      const x=Math.round(sim.x),y=PLAYER_Y;
-      // The stationary bike uses the straight pose; one blue-trousered leg rests on the ground.
-      this.plantedFoot.lineStyle(5,0x1a2936).lineBetween(x+4,y-14,x+10,y-10).lineBetween(x+10,y-10,x+10,y-1);
-      this.plantedFoot.lineStyle(2,0x779ba9).lineBetween(x+4,y-14,x+10,y-10).lineBetween(x+10,y-10,x+10,y-1);
-      this.plantedFoot.fillStyle(0x172735).fillRect(x+9,y-2,7,5);
-      this.plantedFoot.fillStyle(0xe9e1cf).fillRect(x+10,y-2,6,4);
-    }
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
       this.toss = Math.max(0, this.toss - dtMs / 1000);
@@ -940,7 +936,7 @@ class RouteScene extends Phaser.Scene {
         const junction=HOUSTON_ROUTE.intersections.find(j=>j.at-t>0&&j.at-t<2.2);
         notice.textContent = available
           ? sim.canDeliver(available) ? `THROW ${available.side.toUpperCase()}!` : `${available.side.toUpperCase()} ${available.setback ? "SIDEWALK" : "ROAD LANE"}!`
-          : special.warning ? "SURPRISE • "+surprise.name.toUpperCase()+"!" : junction ? "INTERSECTION • CHECK CROSS TRAFFIC" : next
+          : railWarning ? "RAILROAD CROSSING AHEAD!" : special.warning ? "SURPRISE • "+surprise.name.toUpperCase()+"!" : junction ? "INTERSECTION • CHECK CROSS TRAFFIC" : next
             ? `NEXT: ${next.side.toUpperCase()} ${next.setback ? "SIDEWALK" : "ROAD"} IN ${Math.max(0, Math.ceil(next.at - t))}s`
             : "FINISH THE ROUTE";
       }

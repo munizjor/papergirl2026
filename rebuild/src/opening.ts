@@ -7,7 +7,7 @@ export function previousOpening(stage: OpeningStage): OpeningStage {
 }
 export const SOUND_KEY = "papergirl_sound_v1";
 export function readSound(storage?: Pick<Storage,"getItem">) {
- try { return storage?.getItem(SOUND_KEY) === "on"; } catch { return false; }
+ try { return storage?.getItem(SOUND_KEY) !== "off"; } catch { return true; }
 }
 export function saveSound(enabled:boolean,storage?:Pick<Storage,"setItem">) {
  try { storage?.setItem(SOUND_KEY,enabled?"on":"off"); } catch { /* session state remains */ }

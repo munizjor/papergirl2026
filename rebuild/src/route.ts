@@ -104,7 +104,8 @@ BUILDINGS.push(
 const width = (b:Building)=>b.halfWidth ?? 36*b.scale;
 const depth = (b:Building)=>b.halfDepth ?? 20*b.scale;
 // Reserve the same rail corridor in every edition so scenery never covers the track.
-const RAILROAD_AT = 14;
+export const RAILROAD_TIMES = [14,64.2] as const;
+const RAILROAD_AT = RAILROAD_TIMES[0];
 const junctionClear = (at:number, seconds:number)=>!INTERSECTIONS.some(j=>Math.abs(j.at-at)<seconds);
 const fits = (b:Building)=>!BUILDINGS.some(a=>Math.abs(a.x-b.x)<width(a)+width(b)+6 && Math.abs(a.at-b.at)*90<depth(a)+depth(b)+12);
 for(const [sideIndex,side] of (["left","right"] as const).entries()){
@@ -186,6 +187,22 @@ for(const [id,at,x] of [
  ["dawn-lamp-49",49.5,150],["dawn-lamp-68",68.75,490],["dawn-lamp-12",12,490],["dawn-lamp-33",33,150]
 ] as const)EDGE_PROPS.push({id,at,x,kind:"streetlamp",solid:true});
 
+// Preserve the Alley Theatre's unique illustrated lot by moving its identity
+// to the adjacent existing left-side lot, outside the second rail corridor.
+const alley=BUILDINGS.find(b=>b.id==="scenery-left-31")!;
+const nearby=BUILDINGS.find(b=>b.id==="scenery-left-32")!;
+if(alley&&nearby){[alley.id,nearby.id]=[nearby.id,alley.id];}
+// Clear the second rail corridor after generating the existing neighborhood,
+// leaving unrelated buildings, all oaks, subscribers and lamp placements alone.
+for(let i=BUILDINGS.length-1;i>=0;i--){
+ const b=BUILDINGS[i];
+ if(!b.subscriber&&!b.art?.startsWith("landmark-")&&(Math.abs(b.at-RAILROAD_TIMES[1])<1.05||b.id==="scenery-right-30"))BUILDINGS.splice(i,1);
+}
+// The right approach roof previously overlapped the crossbuck; its generic lot is now clear.
+// This newsbox occupied the new advance warning sign's grass pocket.
+const secondAdvancePocket=EDGE_PROPS.findIndex(p=>p.id==="prop-38-right");
+if(secondAdvancePocket>=0)EDGE_PROPS.splice(secondAdvancePocket,1);
+
 // One unusual encounter per edition, in a subscriber-free stretch of the road.
 // The signed railroad crossing opens Edition 1; the gullwing follows in Edition 2.
 export const EDITION_HAZARDS = ["train","gullwing","semi","ufo","birds","plane","helicopter","bus","tractor","ambulance","motorcycle","parade-float","street-sweeper","balloon","delivery-van"] as const;
@@ -204,6 +221,10 @@ export function createEditionHazard(kind:EditionHazardKind):EditionHazard{
  const at=kind==="train"?RAILROAD_AT:15;
  return {kind,name,at,warningAt:kind==="train"?at-4:12.9,halfWidth,halfDepth,clearance};
 }
+/** Two signed, independently simulated crossings on every edition.
+ * The train entry in the surprise rotation is represented by those crossings
+ * rather than adding an extra train on top of them. */
+export const RAILROAD_CROSSINGS:readonly EditionHazard[]=RAILROAD_TIMES.map(at=>({...createEditionHazard("train"),at,warningAt:at-4}));
 /** The world-aligned railroad bed uses the same scrolling axis as the train. */
 export function railroadCrossingY(h:EditionHazard,time:number){
  return 315+(time-h.at)*90;
@@ -214,10 +235,11 @@ export type RailroadSign={id:string;kind:"crossbuck"|"warning";x:number;at:numbe
  * train and rails; the hazard warning and automatic stop timing are unchanged. */
 export function railroadSigns(h:EditionHazard):RailroadSign[]{
  if(h.kind!=="train")return [];
+ const prefix=h.at===RAILROAD_AT?"rail":"rail-"+h.at;
  return [
-  {id:"rail-advance-right",kind:"warning",x:505,at:h.at-6.35,halfWidth:18,height:47},
-  {id:"rail-crossbuck-lower-right",kind:"crossbuck",x:509,at:h.at-88/90,halfWidth:17,height:50},
-  {id:"rail-crossbuck-upper-left",kind:"crossbuck",x:140,at:h.at+42/90,halfWidth:17,height:50},
+  {id:prefix+"-advance-right",kind:"warning",x:505,at:h.at-6.35,halfWidth:18,height:47},
+  {id:prefix+"-crossbuck-lower-right",kind:"crossbuck",x:509,at:h.at-88/90,halfWidth:17,height:50},
+  {id:prefix+"-crossbuck-upper-left",kind:"crossbuck",x:140,at:h.at+42/90,halfWidth:17,height:50},
  ];
 }
 export function railroadSignY(sign:RailroadSign,time:number){return 315+(time-sign.at)*90;}

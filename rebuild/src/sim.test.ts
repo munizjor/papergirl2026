@@ -462,7 +462,7 @@ test("wide roots beyond the old trunk radius cost a life for both roadside and r
    const r=oakRootBounds(t.id,t.x,PLAYER_Y,e);
    const x=Math.abs(r.left-t.x)>Math.abs(r.right-t.x)?r.left+1:r.right-1;
    if(Math.abs(x-t.x)<=23)continue;
-   const s=new Simulation();s.start();s.edition=e;s["railDone"]=true;
+   const s=new Simulation();s.start();s.edition=e;
    s.time=t.at-STEP;s.x=x;s.invuln=0;
    s.tick(STEP,idle);
    assert.ok(s.hit.has(t.id),t.id+" edition "+e+" x="+x);
