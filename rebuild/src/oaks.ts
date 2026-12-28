@@ -5,7 +5,7 @@ export const OAK_WIDTH=144*1.15*1.10;
 const TRUNK_X=[.37,.19,.40,.56,.46];
 // A few selected curbside oaks stretch toward the street. Their trunk
 // locations and collision footprints stay in the yard.
-export const STREET_CANOPY_IDS=["prop-6-right","prop-17-left","prop-36-right","prop-45-right","prop-53-left"] as const;
+export const STREET_CANOPY_IDS=["prop-0-left","prop-6-right","prop-9-right","prop-16-right","prop-17-left","prop-20-left","prop-36-right","prop-41-left","prop-45-right","prop-53-left"] as const;
 export function streetCanopy(id:string){return (STREET_CANOPY_IDS as readonly string[]).includes(id);}
 
 export function oakVisual(id:string,x:number,edition:number){

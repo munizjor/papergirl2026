@@ -5,7 +5,7 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
-import { oakVisual,sceneryGroundDepth,streetCanopy,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
+import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
@@ -373,11 +373,11 @@ class RouteScene extends Phaser.Scene {
     this.lots = this.add.graphics().setDepth(.25);
     this.paths = this.add.graphics().setDepth(0.5);
     this.oakShadows = this.add.graphics().setDepth(.85);
-    // Mask canopy overlays to asphalt only. The original depth-sorted tree
+    // Mask canopy overlays to both public sidewalks and asphalt. The original depth-sorted tree
     // remains in its yard; the road portion draws above the moving rider and
     // passing traffic without changing any collision geometry.
     const canopyMaskGraphics=this.make.graphics({x:0,y:0},false);
-    canopyMaskGraphics.fillStyle(0xffffff).fillRect(205,WORLD_TOP,230,WORLD_HEIGHT);
+    canopyMaskGraphics.fillStyle(0xffffff).fillRect(160,WORLD_TOP,320,WORLD_HEIGHT);
     const canopyMask=canopyMaskGraphics.createGeometryMask();
     for(const j of HOUSTON_ROUTE.intersections) {
       const road=this.add.tileSprite(0,0,W,116,"road-tile").setOrigin(0,.5).setDepth(.65);
@@ -402,12 +402,10 @@ class RouteScene extends Phaser.Scene {
         .setOrigin(.5,.9).setScale(.9).setDepth(1);
       if(tree){
         this.styleOak(sprite,prop.id,prop.x);
-        if(streetCanopy(prop.id)){
-          const overlay=this.add.image(prop.x,0,"houston-oaks",0).setMask(canopyMask);
-          this.styleOak(overlay,prop.id,prop.x);
-          overlay.setDepth(8.7).setVisible(false);
-          this.streetCanopies.set(prop.id,overlay);
-        }
+        const overlay=this.add.image(prop.x,0,"houston-oaks",0).setMask(canopyMask);
+        this.styleOak(overlay,prop.id,prop.x);
+        overlay.setDepth(8.7).setVisible(false);
+        this.streetCanopies.set(prop.id,overlay);
       }
       this.props.push({sprite,at:prop.at,id:prop.id,tree});
     }
@@ -436,7 +434,7 @@ class RouteScene extends Phaser.Scene {
           .image(boxX, 0, "mailbox")
           .setOrigin(0.5, 0.85)
           .setDepth(3),
-        tag: this.add.image(boxX, 0, "target").setDepth(5),
+        tag: this.add.image(boxX, 0, "target").setDepth(9.1),
         label: this.add
           .text(boxX, 0, `#${String(i + 1).padStart(2, "0")}`, {
             fontSize: "11px",
@@ -446,7 +444,7 @@ class RouteScene extends Phaser.Scene {
             padding: { x: 3, y: 1 },
           })
           .setOrigin(0.5)
-          .setDepth(6),
+          .setDepth(9.2),
       });
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
@@ -468,8 +466,14 @@ class RouteScene extends Phaser.Scene {
             padding: { x: h.kind==="car"?2:4, y: 1 },
           })
           .setOrigin(0.5)
-          .setDepth(6),
+          .setDepth(9.1),
       });
+      if(h.kind==="tree"){
+        const x=sim.hazardX(h),overlay=this.add.image(x,0,"houston-oaks",0).setMask(canopyMask);
+        this.styleOak(overlay,h.id,x);
+        overlay.setDepth(8.7).setVisible(false);
+        this.streetCanopies.set(h.id,overlay);
+      }
     }
     this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(SUV_WIDTH,SUV_LENGTH).setDepth(6.6).setVisible(false));
     this.storyLabels=Array.from({length:3},()=>this.add.text(0,0,"ICE",{fontFamily:"monospace",fontSize:"13px",color:"#fff5da",backgroundColor:"#24323f",padding:{x:3,y:1}}).setOrigin(.5,1).setDepth(7.1).setVisible(false));
@@ -709,7 +713,14 @@ class RouteScene extends Phaser.Scene {
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
         visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + (h.kind==="tree"?140:80);
       a.sprite.setVisible(visible).setPosition(x, y);
-      if(h.kind==="tree"&&visible){this.styleOak(a.sprite,h.id,x,y);this.oakShadow(h.id,x,y);}
+      if(h.kind==="tree"){
+        const canopy=this.streetCanopies.get(h.id);
+        canopy?.setVisible(visible);
+        if(visible){
+          this.styleOak(a.sprite,h.id,x,y);this.oakShadow(h.id,x,y);
+          if(canopy){this.styleOak(canopy,h.id,x,y);canopy.setDepth(8.7);}
+        }
+      }
       if(pose) {
         const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose } from "./route.ts";
+import {oakVisual} from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function waitStoryStop(s:Simulation){
@@ -405,4 +406,24 @@ test("all narrative SUVs remain collision-free throughout ordinary and boosted f
   }
   assert.equal(s.mode,"story-stop");
  }
+});
+
+
+test("canopy overhangs never hit the rider; only contact at the trunk costs a life",()=>{
+ const tree=EDGE_PROPS.find(p=>p.id==="prop-6-right")!;
+ const v=oakVisual(tree.id,tree.x,1),edge=tree.x-v.origin*v.width;
+ assert.ok(edge<435);
+ const pass=new Simulation();pass.start();pass.time=tree.at-STEP;pass.x=435;pass.invuln=0;
+ pass.tick(STEP,idle);
+ assert.ok(!pass.hit.has(tree.id));
+ assert.equal(pass.lives,3);
+ const trunk=new Simulation();trunk.start();trunk.time=tree.at-STEP;trunk.x=tree.x;trunk.invuln=0;
+ trunk.tick(STEP,idle);
+ assert.ok(trunk.hit.has(tree.id));
+ assert.equal(trunk.lives,2);
+ const hazard=HOUSTON_ROUTE.hazards.find(h=>h.kind==="tree")!;
+ const pass2=new Simulation();pass2.start();pass2.time=hazard.at-STEP;pass2.x=230;pass2.invuln=0;
+ pass2.tick(STEP,idle);assert.ok(!pass2.hit.has(hazard.id));
+ const trunk2=new Simulation();trunk2.start();trunk2.time=hazard.at-STEP;trunk2.x=trunk2.hazardX(hazard);trunk2.invuln=0;
+ trunk2.tick(STEP,idle);assert.ok(trunk2.hit.has(hazard.id));
 });

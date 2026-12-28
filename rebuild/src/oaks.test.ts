@@ -39,6 +39,7 @@ test("roots near sidewalk are cropped and grounded while yard trees retain roots
 
 
 test("selected oaks overhang the asphalt without moving any trunk",()=>{
+ assert.equal(STREET_CANOPY_IDS.length,10);
  for(const id of STREET_CANOPY_IDS){
   const p=EDGE_PROPS.find(p=>p.id===id)!;
   assert.equal(p.kind,"tree");assert.ok(streetCanopy(id));
