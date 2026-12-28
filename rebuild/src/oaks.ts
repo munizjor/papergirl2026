@@ -31,6 +31,32 @@ export function oakVisual(id:string,x:number,edition:number){
 }
 
 
+// Ground-level silhouette of each atlas frame, measured from the visible
+// flared roots (not branches or shadows). The root strip is mirrored and
+// vertically cropped exactly as the rendered sprite is.
+const ROOT_STRIPS=[
+ {left:24,right:75,top:70,bottom:75},
+ {left:12,right:41,top:67,bottom:74},
+ {left:44,right:58,top:66,bottom:71},
+ {left:42,right:70,top:68,bottom:75},
+ {left:36,right:58,top:68,bottom:74},
+] as const;
+export function oakRootBounds(id:string,x:number,y:number,edition:number){
+ const v=oakVisual(id,x,edition),r=ROOT_STRIPS[v.frame],scale=v.width/OAK_FRAME_WIDTH;
+ const left=v.flip?OAK_FRAME_WIDTH-r.right:r.left;
+ const right=v.flip?OAK_FRAME_WIDTH-r.left:r.right;
+ const spriteLeft=x-v.origin*v.width;
+ const spriteTop=y+v.groundOffset-v.height;
+ return {left:spriteLeft+left*scale,right:spriteLeft+right*scale,
+   top:spriteTop+r.top*scale,
+   bottom:spriteTop+Math.min(r.bottom,OAK_FRAME_HEIGHT-v.rootCrop)*scale};
+}
+export function oakRootOverlapsRider(id:string,x:number,y:number,edition:number,riderX:number,riderY:number){
+ const r=oakRootBounds(id,x,y,edition);
+ // Bicycle ground contact tolerances; the canopy is never a collider.
+ return riderX+9>r.left&&riderX-9<r.right&&riderY+15>r.top&&riderY-15<Math.max(r.bottom,y);
+}
+
 // Sort houses and tree trunks by the same projected ground point. Lower
 // (closer) objects draw in front, while roots and shadows remain grounded.
 export function sceneryGroundDepth(y:number){

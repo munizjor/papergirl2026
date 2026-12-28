@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose } from "./route.ts";
-import {oakVisual} from "./oaks.ts";
+import {oakRootBounds,oakVisual} from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
 function waitStoryStop(s:Simulation){
@@ -409,7 +409,7 @@ test("all narrative SUVs remain collision-free throughout ordinary and boosted f
 });
 
 
-test("canopy overhangs never hit the rider; only contact at the trunk costs a life",()=>{
+test("canopy overhangs never hit the rider; root and trunk contact costs a life",()=>{
  const tree=EDGE_PROPS.find(p=>p.id==="prop-6-right")!;
  const v=oakVisual(tree.id,tree.x,1),edge=tree.x-v.origin*v.width;
  assert.ok(edge<435);
@@ -450,5 +450,25 @@ test("sidewalk refills are collected once at the visible anchor, but never from 
   walk.tick(STEP,idle);assert.equal(walk.papers,12);
   assert.equal(walk.signals.filter(s=>s.kind==="bundle").length,1);
   walk.start();assert.ok(!walk.collected.has(i));
+ }
+});
+
+
+test("wide roots beyond the old trunk radius cost a life for both roadside and route hazard oaks",()=>{
+ const trees=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...HOUSTON_ROUTE.hazards.filter(h=>h.kind==="tree").map(h=>({...h,x:h.x!}))];
+ for(const category of [trees.filter(t=>t.id.startsWith("prop-")||t.id.startsWith("oak-")),trees.filter(t=>t.id.startsWith("h"))]){
+  let checked=0;
+  for(const t of category)for(let e=1;e<=5;e++){
+   const r=oakRootBounds(t.id,t.x,PLAYER_Y,e);
+   const x=Math.abs(r.left-t.x)>Math.abs(r.right-t.x)?r.left+1:r.right-1;
+   if(Math.abs(x-t.x)<=23)continue;
+   const s=new Simulation();s.start();s.edition=e;s["railDone"]=true;
+   s.time=t.at-STEP;s.x=x;s.invuln=0;
+   s.tick(STEP,idle);
+   assert.ok(s.hit.has(t.id),t.id+" edition "+e+" x="+x);
+   assert.equal(s.lives,2);
+   checked++;
+  }
+  assert.ok(checked>0);
  }
 });

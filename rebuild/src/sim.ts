@@ -1,3 +1,4 @@
+import { oakRootOverlapsRider } from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 import { TRAIN_STOP_LEAD, trainConsist, trainPoses, trainCleared, type FreightKind } from "./train.ts";
 import {LAMP_POLE_HIT_X,LAMP_POLE_HIT_Y} from "./lighting.ts";
@@ -406,6 +407,7 @@ export class Simulation {
       }
       if (this.hit.has(h.id)||this.clearedCars.has(h.id)) continue;
       const overlaps=h.kind === "car" ? carOverlapsRider(trafficPose(h,this.time),this.x) :
+         h.kind==="tree" ? oakRootOverlapsRider(h.id,this.hazardX(h),this.hazardY(h),this.edition,this.x,PLAYER_Y) :
          (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < 15) &&
          Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19);
       if(!overlaps)continue;
@@ -447,8 +449,9 @@ export class Simulation {
         Math.abs(this.x-b.x) < (b.halfWidth ?? 36*b.scale)+10 &&
         Math.abs(this.y(b.at)-PLAYER_Y-9) < (b.halfDepth ?? 20*b.scale)+8);
       const prop = EDGE_PROPS.find(p => p.solid && !this.hit.has(p.id) &&
-        Math.abs(this.x-p.x) < (p.kind==="tree"?23:p.kind==="streetlamp"?LAMP_POLE_HIT_X:18) &&
-        Math.abs(this.y(p.at)-PLAYER_Y) < (p.kind==="streetlamp"?LAMP_POLE_HIT_Y:17));
+        (p.kind==="tree" ? oakRootOverlapsRider(p.id,p.x,this.y(p.at),this.edition,this.x,PLAYER_Y) :
+        Math.abs(this.x-p.x) < (p.kind==="streetlamp"?LAMP_POLE_HIT_X:18) &&
+        Math.abs(this.y(p.at)-PLAYER_Y) < (p.kind==="streetlamp"?LAMP_POLE_HIT_Y:17)));
       if (building || prop) {
         this.hit.add((building ?? prop)!.id);
         this.lives--;
