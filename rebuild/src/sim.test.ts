@@ -436,3 +436,19 @@ test("streetlight base costs a life while the rider passes harmlessly below the 
  const crash=new Simulation();crash.start();crash.time=lamp.at-STEP;crash.x=lamp.x;crash.invuln=0;
  crash.tick(STEP,idle);assert.ok(crash.hit.has(lamp.id));assert.equal(crash.lives,2);
 });
+
+
+test("sidewalk refills are collected once at the visible anchor, but never from the road",()=>{
+ for(const [i,b] of HOUSTON_ROUTE.bundles.entries()){
+  const arrival=b.at-b.offsetY/90;
+  const road=new Simulation();road.start();road.time=arrival-STEP;road.x=320;road.papers=9;
+  road.tick(STEP,idle);assert.equal(road.papers,9);assert.ok(!road.collected.has(i));
+  const curb=new Simulation();curb.start();curb.time=arrival-STEP;curb.x=205;curb.papers=9;
+  curb.tick(STEP,idle);assert.equal(curb.papers,9);assert.ok(!curb.collected.has(i));
+  const walk=new Simulation();walk.start();walk.time=arrival-STEP;walk.x=b.x;walk.papers=9;
+  walk.tick(STEP,idle);assert.ok(walk.collected.has(i));assert.equal(walk.papers,12);
+  walk.tick(STEP,idle);assert.equal(walk.papers,12);
+  assert.equal(walk.signals.filter(s=>s.kind==="bundle").length,1);
+  walk.start();assert.ok(!walk.collected.has(i));
+ }
+});

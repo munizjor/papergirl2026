@@ -118,3 +118,14 @@ test("two crossbucks and one advance sign are planted in grass, outside the trac
  assert.equal(h.warningAt,h.at-4,"warning timing remains the original trigger");
  assert.equal(route.railroadSigns(route.createEditionHazard("gullwing")).length,0);
 });
+
+
+test("refill stacks fit entirely on the intended sidewalks, with original times",()=>{
+ assert.deepEqual(HOUSTON_ROUTE.bundles.map(b=>b.at),[36,66]);
+ for(const b of HOUSTON_ROUTE.bundles){
+  assert.ok(b.side==="left"?b.x-13>=160&&b.x+13<=201:b.x-13>=439&&b.x+13<=480);
+  assert.ok(!HOUSTON_ROUTE.intersections.some(j=>Math.abs(j.at-b.at)<1));
+  assert.ok(!HOUSTON_ROUTE.subscribers.some(s=>s.side===b.side&&Math.abs(s.at-b.at)<.75));
+  assert.ok(!EDGE_PROPS.some(p=>Math.abs(p.x-b.x)<28&&Math.abs(p.at-b.at)<.45));
+ }
+});

@@ -18,13 +18,16 @@ export type Hazard = {
   kind: "dog" | "cat" | "car" | "trash" | "mailbox" | "tree";
 };
 export type Intersection = { id: string; at: number };
+export type RefillBundle = { at:number;x:number;side:"left"|"right";offsetY:number };
+export function refillBundleY(b:RefillBundle,time:number){return 315+(time-b.at)*90+b.offsetY;}
+export const BUNDLE_PICKUP_HALF_WIDTH=19, BUNDLE_PICKUP_HALF_DEPTH=18;
 export const INTERSECTIONS: Intersection[] = [{id:"junction-maple",at:20.8},{id:"junction-main",at:42.6},{id:"junction-oak",at:70.7}];
 
 export const HOUSTON_ROUTE: {
   duration: number;
   subscribers: Subscriber[];
   hazards: Hazard[];
-  bundles: { at: number }[];
+  bundles: RefillBundle[];
   intersections: Intersection[];
 } = {
   duration: 90,
@@ -63,7 +66,10 @@ export const HOUSTON_ROUTE: {
     { id: "h13", at: 74.2, lane: 0, x:151, kind: "tree" },
     { id: "h14", at: 82, lane: 4, kind: "mailbox" },
   ],
-  bundles: [{ at: 36 }, { at: 66 }],
+  // Both refill approaches lead into upcoming left-side deliveries.
+  // Keep the original spawn timestamps and move the first stack a short
+  // distance south of the brick walkway mouth, on the same pavement.
+  bundles: [{ at:36,x:181,side:"left",offsetY:52 }, { at:66,x:181,side:"left",offsetY:0 }],
 };
 
 export const subscriberX = (s: Subscriber) => s.setback

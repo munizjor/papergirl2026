@@ -4,7 +4,7 @@ import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, refillBundleY, type Building } from "./route.ts";
 import { DAWN,dawnEnabled,dawnVisible,lampPose,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
 import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
@@ -357,6 +357,7 @@ class RouteScene extends Phaser.Scene {
       "bin",
       "hydrant",
       "paper",
+      "refill-bundle",
       ...(["dog","cat"] as const).filter(kind=>HOUSTON_ROUTE.hazards.some(h=>h.kind===kind)).flatMap(kind=>[0,1,2,3].map(i=>kind+i)),
       "rider0",
       "rider1",
@@ -517,10 +518,8 @@ class RouteScene extends Phaser.Scene {
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
     this.freight=this.add.graphics().setDepth(5.4);
     this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"9px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(9.1).setVisible(false);
-    for (const _ of HOUSTON_ROUTE.bundles)
-      this.bundles.push(
-        this.add.image(320, 0, "paper").setScale(1.5).setDepth(3),
-      );
+    for (const b of HOUSTON_ROUTE.bundles)
+      this.bundles.push(this.add.image(b.x,0,"refill-bundle").setOrigin(.5,.5).setDepth(3));
     this.paceFX = this.add.graphics().setDepth(7);
     this.shadow = this.add
       .ellipse(320, PLAYER_Y, 30*RIDER_MULTIPLIER, 12*RIDER_MULTIPLIER, 0x132d2d, 0.5)
@@ -840,10 +839,9 @@ class RouteScene extends Phaser.Scene {
       .setFontSize(railWarning?15:9).setText(railWarning?(waiting?"TRAIN PASSING • WAIT":"RAILROAD CROSSING AHEAD!"):surprise.name.toUpperCase()+"!")
       .setPosition(railWarning?W/2:Math.max(100,Math.min(W-100,special.x)),railWarning?viewTop+70:Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
-      const at = typeof b === "number" ? b : b.at;
-      this.bundles[i]
-        .setY(PLAYER_Y + (t - at) * ROAD_SPEED)
-        .setVisible(!sim.collected.has(i) && PLAYER_Y+(t-at)*ROAD_SPEED > viewTop-20 && PLAYER_Y+(t-at)*ROAD_SPEED < viewBottom+20);
+      const y=refillBundleY(b,t);
+      this.bundles[i].setPosition(b.x,Math.round(y))
+        .setVisible(!sim.collected.has(i)&&y>viewTop-20&&y<viewBottom+20);
     }
     const altitude = sim.jumpHeight();
     this.paceFX.clear();

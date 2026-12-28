@@ -1,7 +1,7 @@
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 import { TRAIN_STOP_LEAD, trainConsist, trainPoses, trainCleared, type FreightKind } from "./train.ts";
 import {LAMP_POLE_HIT_X,LAMP_POLE_HIT_Y} from "./lighting.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, type EditionHazardKind } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, type EditionHazardKind } from "./route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
@@ -460,17 +460,15 @@ export class Simulation {
         if(this.lives<=0) { this.finish("BIKE DOWN"); return; }
       }
     }
-    // Authored bundles are fixed middle-lane opportunities; proximity is forgiving.
-    for (const [i, raw] of HOUSTON_ROUTE.bundles.entries()) {
-      const b = typeof raw === "number" ? raw : raw.at;
-      if (
-        !this.collected.has(i) &&
-        Math.abs(b - this.time) < 0.45 &&
-        Math.abs(this.x - 320) < 38
-      ) {
+    // The visible folded stack and its collect zone share the exact same
+    // sidewalk anchor. A nearby street rider cannot collect it.
+    for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
+      if (!this.collected.has(i) && isSidewalk(this.x) &&
+        Math.abs(refillBundleY(b,this.time)-PLAYER_Y)<=BUNDLE_PICKUP_HALF_DEPTH &&
+        Math.abs(this.x-b.x)<=BUNDLE_PICKUP_HALF_WIDTH) {
         this.collected.add(i);
         this.papers = Math.min(24, this.papers + 3);
-        this.signals.push({ kind: "bundle", text: "+3 PAPERS" });
+        this.signals.push({ kind:"bundle", text:"+3 PAPERS" });
       }
     }
     if (this.time >= HOUSTON_ROUTE.duration) {
