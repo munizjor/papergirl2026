@@ -364,15 +364,13 @@ class RouteScene extends Phaser.Scene {
       house: Phaser.GameObjects.Image;
       box: Phaser.GameObjects.Image;
       tag: Phaser.GameObjects.Image;
-      label: Phaser.GameObjects.Text;
     }
   >();
   private hazards = new Map<
     string,
-    { sprite: Phaser.GameObjects.Image; warning: Phaser.GameObjects.Text }
+    { sprite: Phaser.GameObjects.Image; warning?: Phaser.GameObjects.Text }
   >();
   private storySUVs: Phaser.GameObjects.Image[]=[];
-  private storyLabels: Phaser.GameObjects.Text[]=[];
   private musicCue: MusicCue|null=null;
   private storyLights!: Phaser.GameObjects.Graphics;
   private lastStoryStage: string | null = null;
@@ -505,7 +503,7 @@ class RouteScene extends Phaser.Scene {
       const landmarkLabel=name?this.add.text(building.x<320?78:562,0,name,{fontFamily:"monospace",fontSize:"13px",color:"#f5e7bf",backgroundColor:"#29413a",padding:{x:4,y:2}}).setOrigin(.5,.5).setDepth(3).setVisible(false):undefined;
       this.scenery.push({sprite,at:building.at,building,landmarkLabel});
     }
-    for (const [i, t] of HOUSTON_ROUTE.subscribers.entries()) {
+    for (const t of HOUSTON_ROUTE.subscribers) {
       const building=BUILDINGS.find(b=>b.id===t.id)!;
       const left = t.side === "left",
         x = building.x,
@@ -521,16 +519,6 @@ class RouteScene extends Phaser.Scene {
           .setOrigin(0.5, 0.85)
           .setDepth(3),
         tag: this.add.image(boxX, 0, "target").setDepth(9.1),
-        label: this.add
-          .text(boxX, 0, `#${String(i + 1).padStart(2, "0")}`, {
-            fontSize: "11px",
-            fontFamily: "monospace",
-            color: "#f8e2ae",
-            backgroundColor: "#26372b",
-            padding: { x: 3, y: 1 },
-          })
-          .setOrigin(0.5)
-          .setDepth(9.2),
       });
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
@@ -543,13 +531,13 @@ class RouteScene extends Phaser.Scene {
           .setScale(h.kind === "car" ? trafficScale(h) : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
           .setAngle(h.kind === "car" ? trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,trafficPose(h,0).angle).angle : 0)
           .setDepth(5),
-        warning: this.add
+        warning: h.kind==="car"?undefined:this.add
           .text(sim.hazardX(h), 0, "!", {
             fontFamily: "monospace",
-            fontSize: h.kind==="car"?"13px":"21px",
+            fontSize: "21px",
             color: "#ffd360",
             backgroundColor: "#533936",
-            padding: { x: h.kind==="car"?2:4, y: 1 },
+            padding: { x: 4, y: 1 },
           })
           .setOrigin(0.5)
           .setDepth(9.1),
@@ -562,7 +550,6 @@ class RouteScene extends Phaser.Scene {
       }
     }
     this.storySUVs=Array.from({length:3},()=>this.add.image(0,0,"story-suv").setDisplaySize(SUV_WIDTH,SUV_LENGTH).setDepth(6.6).setVisible(false));
-    this.storyLabels=Array.from({length:3},()=>this.add.text(0,0,"ICE",{fontFamily:"monospace",fontSize:"13px",color:"#fff5da",backgroundColor:"#24323f",padding:{x:3,y:1}}).setOrigin(.5,1).setDepth(7.1).setVisible(false));
     this.storyLights = this.add.graphics().setDepth(6.7);
     this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
@@ -807,10 +794,8 @@ class RouteScene extends Phaser.Scene {
 
       a.box.y = y;
       a.tag.y = y - 34;
-      a.label.y = y - 48;
       a.tag.setTexture(delivered ? "target-done" : "target");
       a.tag.setAlpha(delivered ? 0.75 : on ? 1 : 0.65);
-      a.label.setColor(on ? "#fff57f" : "#e4e6bf");
       if (on) {
         this.marker.lineStyle(2, 0xf5ef80, 1).strokeCircle(boxX, y - 10, 17);
         const cx = deliveryX(s);
@@ -856,26 +841,21 @@ class RouteScene extends Phaser.Scene {
         a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
         a.sprite.setFlipX(sim.x > x);
       }
-      const aheadTime=h.at-t;
-      // Junction vehicles are telegraphed by the street itself and actual approach
-      // position, not the turn apex time. The warning can remain after merging.
-      const junctionAhead=h.intersectionAt!==undefined ? h.intersectionAt-t : Infinity;
-      const enteringJunction=!!h.movement && h.movement!=="straight" && junctionAhead>-.35 && junctionAhead<2.6;
-      const approachingCar=!!pose && y<PLAYER_Y && y>PLAYER_Y-(h.direction==="same"?45:154)*2.6;
-      const warning = enteringJunction || approachingCar || (aheadTime>-.25 && aheadTime<2.6);
-      const warningVisible = visible || (enteringJunction && y>viewTop-65 && y<viewBottom+60);
-      a.warning
-        .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : h.movement==="cross" ? "CROSS!" : h.movement==="turn" ? "TURN!" : "!")
-        .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
-        .setPosition(Math.max(cameraLeft+35,Math.min(cameraLeft+viewWidth-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 118 : h.kind==="car"?60:45)));
+      if(a.warning){
+        const aheadTime=h.at-t;
+        const warning = aheadTime>-.25&&aheadTime<2.6;
+        a.warning.setText(isAnimal(h)&&sim.chasing(h)?"CHASE!":"!")
+          .setVisible(visible&&!sim.hit.has(h.id)&&(warning||sim.chasing(h)))
+          .setPosition(Math.max(cameraLeft+35,Math.min(cameraLeft+viewWidth-35,x)),Math.max(viewTop+25,y-(h.kind==="tree"?118:45)));
+      }
     }
     const story = sim.storyPose(), storyPoses=sim.storyPoses();
     this.storyLights.clear();
     for(const [i,suv] of this.storySUVs.entries()){
       const p=storyPoses[i];
       const visible=!!p&&p.y>viewTop-SUV_LENGTH/2-10&&p.y<viewBottom+SUV_LENGTH/2+10;
-      suv.setVisible(visible);const label=this.storyLabels[i].setVisible(visible);if(!p)continue;
-      suv.setPosition(p.x,p.y).setAngle(p.angle);label.setPosition(p.x,p.y-SUV_LENGTH/2-3);
+      suv.setVisible(visible);if(!p)continue;
+      suv.setPosition(p.x,p.y).setAngle(p.angle);
       if(visible&&p.light&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
         this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-10:2)*CAR_MULTIPLIER,p.y-11*CAR_MULTIPLIER,8*CAR_MULTIPLIER,3*CAR_MULTIPLIER);
     }
@@ -894,7 +874,8 @@ class RouteScene extends Phaser.Scene {
     this.specialShadow.setVisible(specialVisible&&surprise.kind!=="train").setPosition(special.x,special.y)
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
     const railWarning=!!sim.railroadWarning&&sim.mode!=="title";
-    this.specialWarning.setVisible(railWarning||(specialVisible&&special.warning))
+    const airborneWarning=["ufo","birds","plane","helicopter","balloon"].includes(surprise.kind);
+    this.specialWarning.setVisible(railWarning||(airborneWarning&&specialVisible&&special.warning))
       .setFontSize(railWarning?15:9).setText(railWarning?(waiting?"TRAIN PASSING • WAIT":"RAILROAD CROSSING AHEAD!"):surprise.name.toUpperCase()+"!")
       .setPosition(railWarning?cameraLeft+viewWidth/2:Math.max(cameraLeft+100,Math.min(cameraLeft+viewWidth-100,special.x)),railWarning?Math.max(viewTop+40,Math.min(viewBottom-50,railroadCrossingY(sim.railroadWarning!,t)-65)):Math.max(viewTop+30,special.y-special.altitude-special.height/2-19));
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
