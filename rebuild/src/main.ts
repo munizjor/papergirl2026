@@ -777,7 +777,8 @@ class RouteScene extends Phaser.Scene {
     if(this.dawnWasLit!==lit){
       this.dawnWasLit=lit;
       for(const object of this.children.list){
-        if(object instanceof Phaser.GameObjects.Image && object.depth<8.8 &&
+        // Preserve Beni's supplied color palette: his dark blue outfit loses detail under the dawn tint.
+        if(object instanceof Phaser.GameObjects.Image && object!==this.beniSprite && object.depth<8.8 &&
           !["dawn-pool","dawn-halo"].includes(object.texture.key)){
           if(lit)object.setTint(DAWN.ambient);else object.clearTint();
         }
