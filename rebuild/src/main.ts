@@ -5,8 +5,8 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
-import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
-import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
+import { oakVisual,sceneryGroundDepth,streetCanopy,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
+import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
@@ -264,6 +264,7 @@ class RouteScene extends Phaser.Scene {
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number; id:string; tree:boolean }[] = [];
   private oakShadows!:Phaser.GameObjects.Graphics;
+  private streetCanopies=new Map<string,Phaser.GameObjects.Image>();
   private styleOak(sprite:Phaser.GameObjects.Image,id:string,x:number,y=0){
     const v=oakVisual(id,x,sim.edition);
     if(sprite.texture.key!=="houston-oaks"||Number(sprite.frame.name)!==v.frame) sprite.setTexture("houston-oaks",v.frame);
@@ -372,6 +373,12 @@ class RouteScene extends Phaser.Scene {
     this.lots = this.add.graphics().setDepth(.25);
     this.paths = this.add.graphics().setDepth(0.5);
     this.oakShadows = this.add.graphics().setDepth(.85);
+    // Mask canopy overlays to asphalt only. The original depth-sorted tree
+    // remains in its yard; the road portion draws above the moving rider and
+    // passing traffic without changing any collision geometry.
+    const canopyMaskGraphics=this.make.graphics({x:0,y:0},false);
+    canopyMaskGraphics.fillStyle(0xffffff).fillRect(205,WORLD_TOP,230,WORLD_HEIGHT);
+    const canopyMask=canopyMaskGraphics.createGeometryMask();
     for(const j of HOUSTON_ROUTE.intersections) {
       const road=this.add.tileSprite(0,0,W,116,"road-tile").setOrigin(0,.5).setDepth(.65);
       this.junctions.push({at:j.at,road});
@@ -393,7 +400,15 @@ class RouteScene extends Phaser.Scene {
       const tree=prop.kind==="tree";
       const sprite=this.add.image(prop.x,0,tree?"houston-oaks":prop.kind,tree?0:undefined)
         .setOrigin(.5,.9).setScale(.9).setDepth(1);
-      if(tree)this.styleOak(sprite,prop.id,prop.x);
+      if(tree){
+        this.styleOak(sprite,prop.id,prop.x);
+        if(streetCanopy(prop.id)){
+          const overlay=this.add.image(prop.x,0,"houston-oaks",0).setMask(canopyMask);
+          this.styleOak(overlay,prop.id,prop.x);
+          overlay.setDepth(8.7).setVisible(false);
+          this.streetCanopies.set(prop.id,overlay);
+        }
+      }
       this.props.push({sprite,at:prop.at,id:prop.id,tree});
     }
     for (const building of BUILDINGS.filter(b=>!b.subscriber)) {
@@ -585,21 +600,27 @@ class RouteScene extends Phaser.Scene {
           this.lots.lineBetween(x,y+20,x,y+48);
         }
       }
-      // Continuous L-shaped paved path: front step -> yard -> public walk.
-      // Draw beneath the art so the apron overlaps the entrance naturally.
-      const walk=buildingWalkway(b,sim.edition);
-      const entrance=walk.entranceX, sidewalk=walk.sidewalkX, turn=y+walk.turnY,
-        begin=y+walk.startY, half=walk.width/2, x0=Math.min(entrance,sidewalk)-half,
-        x1=Math.max(entrance,sidewalk)+half;
-      // Stop at the sidewalk's outer edge (with a two-pixel overlap).
-      const start=left?x0:Math.max(478,x0), finish=left?Math.min(162,x1):x1;
-      this.paths.fillStyle(0x7c786b).fillRect(entrance-half,begin,walk.width,turn-begin+half);
-      this.paths.fillRect(start,turn-half,finish-start,walk.width);
-      this.paths.fillStyle(0xcbc3af).fillRect(entrance-half+1,begin,walk.width-2,turn-begin+half-1);
-      this.paths.fillRect(start,turn-half+1,finish-start,walk.width-2);
-      this.paths.lineStyle(1,0x9e9682,.65);
-      for(let xx=start+12;xx<finish-3;xx+=14)this.paths.lineBetween(xx,turn-half+2,xx,turn+half-2);
-      this.paths.lineBetween(entrance-half+2,begin+12,entrance+half-2,begin+12);
+      // One continuous, material-matched path from the actual front
+      // landing to a flush joint at the public sidewalk, beneath the house.
+      const walk=buildingWalkway(b,sim.edition), points=walkwayPoints(walk);
+      const world=(pts:{x:number;y:number}[])=>pts.map(p=>({x:p.x,y:y+p.y}));
+      this.paths.fillStyle(walk.paving.edge).fillPoints(world(walkwayOutline(points,walk.width+1.8)),true);
+      this.paths.fillStyle(walk.paving.fill).fillPoints(world(walkwayOutline(points,walk.width)),true);
+      // Slab joints/brick courses follow the curve instead of extending
+      // across the lawn. Brick gets an alternating staggered center seam.
+      let distance=0,last=points[0],row=0;
+      const step=walk.paving.brick?6:13, half=walk.width/2-.5;
+      this.paths.lineStyle(1,walk.paving.joint,.85);
+      for(const p of points.slice(1,-1)){
+        distance+=Math.hypot(p.x-last.x,p.y-last.y);last=p;
+        if(distance<step)continue;
+        distance-=step;
+        this.paths.lineBetween(p.x+p.nx*half,y+p.y+p.ny*half,p.x-p.nx*half,y+p.y-p.ny*half);
+        if(walk.paving.brick){
+          const off=(row++%2?.24:-.24)*walk.width;
+          this.paths.lineBetween(p.x+p.nx*off,y+p.y+p.ny*off,p.x+p.nx*off+p.ny*2.8,y+p.y+p.ny*off-p.nx*2.8);
+        }
+      }
     }
     // Cross streets move with the neighborhood and visually interrupt the curb/sidewalk.
     this.junctionMarkings.clear();
@@ -630,6 +651,11 @@ class RouteScene extends Phaser.Scene {
       const visible=y>viewTop-95 && y<viewBottom+(p.tree?140:100);
       p.sprite.setY(Math.round(y)).setVisible(visible);
       if(p.tree&&visible){this.styleOak(p.sprite,p.id,p.sprite.x,y);this.oakShadow(p.id,p.sprite.x,y);}
+      const canopy=this.streetCanopies.get(p.id);
+      if(canopy){
+        canopy.setVisible(visible);
+        if(visible){this.styleOak(canopy,p.id,p.sprite.x,y);canopy.setDepth(8.7);}
+      }
     }
     if(this.buildingEdition!==sim.edition){
       this.buildingEdition=sim.edition;

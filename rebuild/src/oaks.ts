@@ -3,12 +3,17 @@
 export const OAK_FRAME_WIDTH=128, OAK_FRAME_HEIGHT=80;
 export const OAK_WIDTH=144*1.15*1.10;
 const TRUNK_X=[.37,.19,.40,.56,.46];
+// A few selected curbside oaks stretch toward the street. Their trunk
+// locations and collision footprints stay in the yard.
+export const STREET_CANOPY_IDS=["prop-6-right","prop-17-left","prop-36-right","prop-45-right","prop-53-left"] as const;
+export function streetCanopy(id:string){return (STREET_CANOPY_IDS as readonly string[]).includes(id);}
+
 export function oakVisual(id:string,x:number,edition:number){
  let hash=0;
  for(const ch of id)hash=(Math.imul(hash,31)+ch.charCodeAt(0))>>>0;
  const frame=(hash+Math.max(0,edition-1))%5;
  const trunk=TRUNK_X[frame],left=x<320;
- const flip=left?trunk<.5:trunk>.5;
+ const flip=streetCanopy(id)?(left?trunk>.5:trunk<.5):(left?trunk<.5:trunk>.5);
  const origin=flip?1-trunk:trunk;
  // Cut the very bottom root strip when the roots reach the public
  // sidewalk; compensate vertically so the visible trunk still meets ground.

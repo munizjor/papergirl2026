@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {EDGE_PROPS,HOUSTON_ROUTE} from "./route.ts";
-import {oakVisual,OAK_WIDTH,sceneryGroundDepth} from "./oaks.ts";
+import {oakVisual,OAK_WIDTH,sceneryGroundDepth,STREET_CANOPY_IDS,streetCanopy} from "./oaks.ts";
 test("five oak sprites are 10% wider than enlarged houses with stable trunk anchors",()=>{
  const frames=new Set<number>();
  for(let e=1;e<=5;e++)for(const x of [128,512]) {
@@ -35,4 +35,19 @@ test("roots near sidewalk are cropped and grounded while yard trees retain roots
  }
  assert.ok(sceneryGroundDepth(150)<sceneryGroundDepth(200));
  assert.ok(sceneryGroundDepth(200)<sceneryGroundDepth(250));
+});
+
+
+test("selected oaks overhang the asphalt without moving any trunk",()=>{
+ for(const id of STREET_CANOPY_IDS){
+  const p=EDGE_PROPS.find(p=>p.id===id)!;
+  assert.equal(p.kind,"tree");assert.ok(streetCanopy(id));
+  for(let e=1;e<=5;e++){
+   const v=oakVisual(id,p.x,e),left=p.x<320;
+   const lo=p.x-v.origin*v.width,hi=lo+v.width;
+   assert.ok(left?hi>205:lo<435,"canopy reaches asphalt");
+   assert.ok(left?v.origin<=.5:v.origin>=.5,"branches turned toward road");
+   assert.ok(left?p.x<160:p.x>480,"trunk stays in yard");
+  }
+ }
 });
