@@ -117,15 +117,15 @@ export class TitleAudio {
     }
   }
 
-  stop() {
+  stop(immediate=false) {
     this.epoch++;
     this.cue = undefined;
     if (this.timer !== undefined) clearInterval(this.timer);
     this.timer = undefined;
     const bus = this.bus, ctx = this.context;
     if (bus && ctx) {
-      bus.gain.setTargetAtTime(.0001, ctx.currentTime, .08);
-      setTimeout(() => bus.disconnect(), 450);
+      if(immediate){bus.gain.value=0;bus.disconnect();}
+      else{bus.gain.setTargetAtTime(.0001, ctx.currentTime, .08);setTimeout(() => bus.disconnect(), 450);}
     }
     this.bus = undefined;
   }

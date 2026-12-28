@@ -29,3 +29,23 @@ test("tiny or missing dimensions cannot break the camera",()=>{
     assert.ok(layout.bottom>315);
   }
 });
+
+import {gameplayCameraLayout,portraitScrollLeft,PORTRAIT_CORRIDOR} from "./layout.ts";
+test("only coarse pointer phone portrait gets closer framing; desktop and landscape are unchanged",()=>{
+ for(const [w,h,coarse] of [[390,790,true],[320,524,true],[430,850,true]] as const){
+  const l=gameplayCameraLayout(w,h,118,138,coarse),base=cameraLayout(w,h,118,138);
+  assert.ok(l.portrait);assert.equal(l.width,PORTRAIT_CORRIDOR);assert.ok(l.scale>base.scale*1.3&&l.scale<=base.scale*1.4+.002);
+  assert.ok((l.bottom-315)*l.scale>=118+41);assert.ok(315-l.top>=170);
+ }
+ for(const [w,h,coarse] of [[390,790,false],[844,346,true],[768,1024,true],[1280,760,false]] as const){
+  const base=cameraLayout(w,h,118,138);assert.deepEqual(gameplayCameraLayout(w,h,118,138,coarse),{...base,width:640,portrait:false});
+ }
+});
+test("portrait center remains steady across road and both sidewalks and keeps extreme lawn rider visible",()=>{
+ for(const x of [188,245,320,395,452])assert.equal(portraitScrollLeft(480,x),80);
+ for(const x of [28,612]){
+  const left=portraitScrollLeft(480,x);assert.ok(x>=left&&x<=left+480);
+  assert.ok(left<=153&&left+480>=487);
+ }
+ assert.equal(portraitScrollLeft(640,28),0);
+});
