@@ -5,7 +5,7 @@ import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, refillBundleY, railroadCrossingY, type Building } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, refillBundleY, railroadCrossingY, type Building } from "./extended-route.ts";
 import { DAWN,dawnEnabled,dawnVisible,lampPose,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
 import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
@@ -59,7 +59,7 @@ function showOpening(stage:OpeningStage){
  const utility='<button id="sound-toggle" class="menu-sound" type="button" aria-label="Sound"></button>';
  if(stage==="opening")panel.innerHTML=`<section class="opening-title" aria-label="Papergirl 2026"><div class="story-frame title-frame"><picture><source media="(max-width:700px) and (orientation:portrait)" srcset="${artBase}title-mobile.webp"><img src="${artBase}title-desktop.webp" alt="Papergirl 2026 title artwork, the paper girl with her pink bicycle and newspapers"></picture><span class="title-original-start" aria-hidden="true"></span><span class="title-original-sound" aria-hidden="true"></span><span class="year-shine" aria-hidden="true"></span><button id="continue" type="button" class="menu-primary press-start"><i class="menu-cursor" aria-hidden="true"></i>PRESS START</button>${utility}</div></section>`;
  else if(stage==="city")panel.innerHTML=`<section class="opening-content city-content"><h1>SELECT CITY</h1><div class="city-list"><button id="city-houston" type="button" class="menu-primary city-row"><i class="menu-cursor" aria-hidden="true"></i><span>HOUSTON, TX</span></button><button type="button" class="city-row future" disabled><span>MINNEAPOLIS, MN</span><small>COMING SOON</small></button><button type="button" class="city-row future" disabled><span>LOS ANGELES, CA</span><small>COMING SOON</small></button></div><button id="menu-back" class="menu-back" type="button">‹ BACK</button></section>${utility}`;
- else panel.innerHTML=`<section class="opening-content briefing-content"><div class="opening-kicker">HOUSTON / 6:00 AM</div><h1>THE MORNING ROUTE</h1><div class="briefing-story"><p>The streetlights are still on.<br>ICE is out before sunrise. So are you.</p><p>Hit marked mailboxes before time runs out.<br>Grab paper bundles on the sidewalk.</p><dl class="briefing-controls"><div><dt>HOLD UP</dt><dd>Pedal</dd></div><div><dt>LEFT / RIGHT</dt><dd>Steer</dd></div><div><dt>A</dt><dd>Jump</dd></div><div><dt>B</dt><dd>Throw</dd></div></dl><p class="keyboard-help">KEYBOARD: ← → or A/D steer · ↑/W pedal · J/↓ jump · SPACE throw · P pause</p></div><button id="start" type="button" class="menu-primary" ${routeReady?"":"aria-busy='true'"}><i class="menu-cursor" aria-hidden="true"></i>START ROUTE</button><button id="menu-back" class="menu-back" type="button">BACK</button></section>${utility}`;
+ else panel.innerHTML=`<section class="opening-content briefing-content"><div class="opening-kicker">HOUSTON / 6:00 AM</div><h1>THE MORNING ROUTE</h1><div class="briefing-story"><p>The streetlights are still on.<br>ICE is out before sunrise. So are you.</p><p>Deliver ${DELIVERY_GOAL} papers in ${hudTime(HOUSTON_ROUTE.duration)}.<br>Hit marked mailboxes and grab sidewalk paper bundles.</p><dl class="briefing-controls"><div><dt>HOLD UP</dt><dd>Pedal</dd></div><div><dt>LEFT / RIGHT</dt><dd>Steer</dd></div><div><dt>A</dt><dd>Jump</dd></div><div><dt>B</dt><dd>Throw</dd></div></dl><p class="keyboard-help">KEYBOARD: ← → or A/D steer · ↑/W pedal · J/↓ jump · SPACE throw · P pause</p></div><button id="start" type="button" class="menu-primary" ${routeReady?"":"aria-busy='true'"}><i class="menu-cursor" aria-hidden="true"></i>START ROUTE</button><button id="menu-back" class="menu-back" type="button">BACK</button></section>${utility}`;
  get("sound-toggle").onclick=toggleSound;paintSound();
  menuPrimary().onclick=menuAdvance;
  document.getElementById("menu-back")?.addEventListener("click",menuBack);
@@ -97,8 +97,8 @@ function text(id: string, value: string) {
 function hud() {
  const title=sim.mode==="title";
  const delivered=title?0:sim.delivered.size;
- const goal=HOUSTON_ROUTE.subscribers.length;
- const papers=title?16:sim.papers;
+ const goal=DELIVERY_GOAL;
+ const papers=title?STARTING_PAPERS:sim.papers;
  const secs=title?HOUSTON_ROUTE.duration:Math.max(0,Math.ceil(HOUSTON_ROUTE.duration-sim.time));
  const lives=title?config.startingLives:sim.lives;
  const score=title?0:sim.score;
@@ -116,7 +116,7 @@ function start() {
  if(!routeReady || !(sim.mode==="title"&&menuStage==="briefing"||sim.mode==="results"))return;
  (document.activeElement as HTMLElement|null)?.blur();
  clearInput();audio.stop();resetPanelStyle();
- sim.start(config.startingLives);
+ sim.start(config.startingLives);cameraLeft=portraitCamera?portraitScrollLeft(game.scale.gameSize.width,sim.x):0;
  void audio.start("route").catch(()=>{});
  overlay.classList.add("hidden");notice.textContent="";
  requestAnimationFrame(adaptViewport);
@@ -158,18 +158,11 @@ function saveBest() {
     try {localStorage.setItem(config.bestScoreKey, String(best));} catch {}
   }
 }
-function editionBreak() {
- resetPanelStyle();clearInput();saveBest();
- document.body.classList.add("edition-interstitial");
- overlay.classList.add("opening-overlay");panel.classList.add("opening-panel");
- panel.innerHTML = `<section class="opening-content edition-summary edition-break"><div class="opening-kicker">HOUSTON / NEXT EDITION</div><h1>EDITION ${sim.edition}</h1><p>Edition ${sim.edition-1}: ${sim.lastEditionDelivered}/${HOUSTON_ROUTE.subscribers.length} papers delivered.</p><p class="rating-stamp">${sim.lastEditionRating}</p><p><strong>${sim.totalDelivered} total deliveries · ${sim.score} points</strong></p><p>Bike lives carried over. Fresh papers loaded.<br>Get ready for the next route!</p><div class="edition-progress" role="progressbar" aria-label="Next edition starts automatically"><i id="edition-progress"></i></div></section>`;
- overlay.classList.remove("hidden");notice.textContent="";
-}
 function results() {
  resetPanelStyle();clearInput();saveBest();
  overlay.classList.add("opening-overlay");panel.classList.add("opening-panel");
- const rows=routeResultRows({edition:sim.edition,delivered:sim.delivered.size,totalDelivered:sim.totalDelivered,score:sim.score,completedEditions:sim.completedEditions,best,speedFactor:sim.speedFactor,goal:HOUSTON_ROUTE.subscribers.length});
- panel.innerHTML=`<section class="opening-content pause-content results-content"><div class="opening-kicker">HOUSTON / EDITION ${sim.edition}</div><h1>ROUTE ENDED</h1><dl class="results-stats">${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><button id="retry" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RIDE AGAIN</button><button id="return" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RETURN TO TITLE</button></section>`;
+ const rows=routeResultRows({delivered:sim.delivered.size,score:sim.score,best,speedFactor:sim.speedFactor,goal:DELIVERY_GOAL});
+ panel.innerHTML=`<section class="opening-content pause-content results-content"><div class="opening-kicker">HOUSTON / THE MORNING ROUTE</div><h1>${sim.reason==="ROUTE COMPLETE"?"ROUTE COMPLETE":"ROUTE ENDED"}</h1><dl class="results-stats">${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><button id="retry" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RIDE AGAIN</button><button id="return" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RETURN TO TITLE</button></section>`;
  overlay.classList.remove("hidden");
  get("retry").onclick=start;get("return").onclick=showTitle;get<HTMLButtonElement>("retry").focus({preventScroll:true});
  notice.textContent="";hud();
@@ -587,7 +580,7 @@ class RouteScene extends Phaser.Scene {
       this.accumulator = 0;
       this.paper.setVisible(false);
     }
-    if ((sim.mode === "playing" || sim.mode === "edition" || sim.mode.startsWith("story-")) && !document.hidden) {
+    if ((sim.mode === "playing" || sim.mode.startsWith("story-")) && !document.hidden) {
       this.accumulator += Math.min(0.12, dtMs / 1000);
       while (this.accumulator >= STEP) {
         const inp: Input = controls.sample();
@@ -619,20 +612,6 @@ class RouteScene extends Phaser.Scene {
       clearInput(); notice.textContent = "ROADSIDE STOP"; this.toss = 0;
     }
     if ((sim.mode === "story-arrest" || sim.mode === "story-arrival") && this.lastMode !== sim.mode) cutscene(sim.mode);
-    if (sim.mode === "edition") {
-      if (this.lastMode !== "edition") {
-        editionBreak();
-        this.noticeUntil = 0;
-        this.toss = 0;
-        this.paper.setVisible(false);
-      }
-      get("edition-progress").style.transform = `scaleX(${Math.max(0,sim.editionCountdown/2.5)})`;
-    } else if (sim.mode === "playing" && this.lastMode === "edition") {
-      clearInput();resetPanelStyle();
-      overlay.classList.add("hidden");requestAnimationFrame(adaptViewport);
-      notice.textContent = "";
-      this.noticeUntil=0;
-    }
     if (sim.mode === "results" && this.lastMode !== "results") results();
     // Music is opt-in from the title gesture, and changes with the actual story phase.
     if(sim.mode!=="title"){
@@ -957,7 +936,7 @@ function adaptViewport() {
   const action=document.querySelector<HTMLElement>(".action-pad")!.getBoundingClientRect();
   const padHeight=Math.max(pad.height,action.height,rect.bottom-pad.top,rect.bottom-action.top);
   const padExtent=Math.max(pad.right-rect.left,rect.right-action.left);
-  if(sim.mode==="title"||sim.mode==="edition")return;
+  if(sim.mode==="title")return;
   // Retain the original standard-camera clearance after compacting the control art.
   // The portrait-only camera still uses the actual current touch targets.
   const isPortrait=coarsePointer.matches&&rect.width<=600&&rect.width<rect.height;

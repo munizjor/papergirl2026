@@ -1,4 +1,4 @@
-import {BUILDINGS, type Building} from "./route.ts";
+import {BUILDINGS, type Building} from "./extended-route.ts";
 
 /** The supplied sprite sheet is seven house families x five colors, followed
  * by three repeatable commercial buildings and five unique landmarks. */

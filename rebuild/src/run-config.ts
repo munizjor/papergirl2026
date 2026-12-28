@@ -3,7 +3,7 @@ export function runConfig(search:string) {
   const enabled = new URLSearchParams(search).get('secret') === 'UpUpDownDownLRLRBA';
   return {
     startingLives: enabled ? 99 : 3,
-    bestScoreKey: enabled ? 'papergirl_houston_best_cheat_v1' : 'papergirl_houston_best_v1',
+    bestScoreKey: enabled ? 'papergirl_houston_extended_best_cheat_v1' : 'papergirl_houston_extended_best_v1',
   };
 }
 export function formatLives(lives:number):string {

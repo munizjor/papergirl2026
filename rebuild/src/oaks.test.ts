@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {EDGE_PROPS,HOUSTON_ROUTE} from "./route.ts";
+import {EDGE_PROPS,HOUSTON_ROUTE} from "./extended-route.ts";
 import {oakRootBounds,oakRootOverlapsRider,oakVisual,OAK_WIDTH,sceneryGroundDepth,STREET_CANOPY_IDS,streetCanopy,GIANT_OAK_ID,GIANT_OAK_WIDTH} from "./oaks.ts";
 test("five oak sprites are 10% wider than enlarged houses with stable trunk anchors",()=>{
  const frames=new Set<number>();
@@ -16,7 +16,7 @@ test("five oak sprites are 10% wider than enlarged houses with stable trunk anch
 });
 test("oak trunk locations vary in spacing and remain in their existing playable yard lanes",()=>{
  const trees=EDGE_PROPS.filter(p=>p.kind==="tree");
- assert.equal(trees.length,20,"six more trees (22 total with hazards)");
+ assert.equal(trees.length,42,"six more trees (22 total with hazards)");
  const positions=trees.sort((a,b)=>a.at-b.at);
  assert.ok(new Set(positions.slice(1).map((p,i)=>Math.round((p.at-positions[i].at)*100))).size>4);
  assert.ok(trees.every(p=>p.solid&&(p.x<320?p.x>=125&&p.x<=157:p.x>=483&&p.x<=515)));
@@ -72,7 +72,7 @@ test("one broad oak covers half the street and every trunk stays out of the road
 
 test("all 22 oaks match visible root footprints across every edition frame, including mirrored and cropped trees",()=>{
  const trees=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...HOUSTON_ROUTE.hazards.filter(h=>h.kind==="tree").map(h=>({...h,x:h.x!}))];
- assert.equal(trees.length,22);
+ assert.equal(trees.length,44);
  for(const t of trees)for(let e=1;e<=5;e++){
   const y=315,v=oakVisual(t.id,t.x,e),r=oakRootBounds(t.id,t.x,y,e);
   assert.ok(r.left<t.x&&r.right>t.x, t.id);

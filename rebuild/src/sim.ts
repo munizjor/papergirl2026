@@ -1,8 +1,8 @@
 import { oakRootOverlapsRider } from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
-import { TRAIN_STOP_LEAD, trainConsist, trainPoses, trainCleared, type FreightKind } from "./train.ts";
+import { TRAIN_STOP_LEAD, distinctTrainConsists, trainPoses, trainCleared, type FreightKind } from "./train.ts";
 import {LAMP_POLE_HIT_X,LAMP_POLE_HIT_Y} from "./lighting.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, RAILROAD_CROSSINGS, type EditionHazard, type EditionHazardKind } from "./route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, PAPER_CAPACITY, REFILL_YIELD, STORY_MILESTONES, protectedRoad, type EditionHazard, type EditionHazardKind } from "./extended-route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
@@ -38,7 +38,7 @@ export class Simulation {
   elapsedReal=0;
   speedFactor=1;
   x = 320;
-  papers = 16;
+  papers = STARTING_PAPERS;
   lives = 3;
   score = 0;
   delivered = new Set<string>();
@@ -53,11 +53,7 @@ export class Simulation {
   signals: Signal[] = [];
   animalX = new Map<string, number>();
   edition=1;
-  completedEditions=0;
   totalDelivered=0;
-  lastEditionDelivered=0;
-  lastEditionRating="TRY AGAIN";
-  editionCountdown=0;
   storyStageElapsed=0;
   private storyQueue: ("pace"|"horn"|"lights")[]=[];
   private warning: StoryVehicle | null=null;
@@ -66,6 +62,9 @@ export class Simulation {
   private warningHold=0;
   private formationHold=0;
   private finalRequested=false;
+  private terminalLatched=false;
+  private finalApproachElapsed=0;
+  private attemptIndex=-1;
   private viewTop=-400;
   private viewBottom=580;
   private storyFired=new Set<number>();
@@ -78,7 +77,7 @@ export class Simulation {
   private activeRail:EditionHazard|null=null;
   railWaiting=false;
   constructor(rng:()=>number=Math.random){this.rng=rng;}
-  get editionHazard(){return createEditionHazard(this.order[(this.edition-1)%EDITION_HAZARDS.length]);}
+  get editionHazard(){return createEditionHazard(this.order[Math.max(0,this.attemptIndex)%EDITION_HAZARDS.length]);}
   get railroadWarning(){return this.activeRail??RAILROAD_CROSSINGS.find(h=>!this.railCleared.has(h.at)&&this.time>=h.warningAt&&this.time<=h.at);}
   get completedCrossings(){return this.railCleared.size;}
   trainPoses(){return this.railWaiting&&this.activeRail?trainPoses(this.railCars,this.railElapsed,railroadCrossingY(this.activeRail,this.time)):[];}
@@ -89,9 +88,15 @@ export class Simulation {
     return {...pose,x:engine?.x??pose.x,y:engine?.y??pose.y,visible:!!engine,warning:!!this.railroadWarning};
   }
   start(startingLives=3) {
-    this.edition=1;this.completedEditions=0;this.totalDelivered=0;this.lastEditionDelivered=0;this.lastEditionRating="TRY AGAIN";this.editionCountdown=0;
-    this.order=[...EDITION_HAZARDS];
-    this.elapsedReal=0;this.lives=startingLives===99?99:3;this.score=0;
+    // Each attempt begins the same authored route. Rotate the existing surprise
+    // obstacle between attempts, not between in-run editions.
+    const previous=this.editionHazard.kind;this.attemptIndex++;
+    if(this.attemptIndex>0&&this.attemptIndex%EDITION_HAZARDS.length===0){
+      this.order=[...EDITION_HAZARDS];
+      for(let i=this.order.length-1;i>0;i--){const j=Math.max(0,Math.min(i,Math.floor(this.rng()*(i+1))));[this.order[i],this.order[j]]=[this.order[j],this.order[i]];}
+      if(this.order[0]===previous)[this.order[0],this.order[1]]=[this.order[1],this.order[0]];
+    }
+    this.edition=1;this.totalDelivered=0;this.elapsedReal=0;this.lives=startingLives===99?99:3;this.score=0;
     this.resetRoute();
   }
   /** Coordinates remain in the shared scrolling game world; spawn and retire beyond the actual camera. */
@@ -100,7 +105,7 @@ export class Simulation {
   }
   get storyApproaching(){return this.finalRequested&&(this.mode==="playing"||this.mode==="paused");}
   storyPoses():StoryPose[]{
-    if(this.edition!==1||!["playing","paused","story-stop"].includes(this.mode))return [];
+    if(!["playing","paused","story-stop"].includes(this.mode))return [];
     return [this.warning,...this.convoy].filter((v):v is StoryVehicle=>!!v).map(v=>({
       visible:true,x:v.x,y:v.y,angle:0,stage:v.stage,
       light:(v.stage==="lights"||v.stage==="stop")?(Math.floor(this.elapsedReal*3)%2?"red":"blue"):null
@@ -121,13 +126,14 @@ export class Simulation {
     return {stage,x:320,y,velocity:0};
   }
   private beginWarning(){
+    if(this.terminalLatched||protectedRoad(this.time)||this.railWaiting||this.warning)return;
     const stage=this.storyQueue.shift();
     this.warning=stage?this.spawnStoryVehicle(stage):null;this.warningPhase="approach";this.warningHold=0;
     if(stage)this.signals.push({kind:"story",text:stage==="horn"?"SUV HORN!":stage==="lights"?"SUV LIGHTS!":"SUV APPROACHING"});
   }
   private beginStoryStop(){
-    if(this.finalRequested)return;
-    this.storyFired.add(10);this.finalRequested=true;this.storyQueue=[];this.formationHold=0;
+    if(this.finalRequested||protectedRoad(this.time)||this.railWaiting)return;
+    this.finalRequested=true;this.storyQueue=[];this.formationHold=0;this.finalApproachElapsed=0;
     // Reuse a warning that has not passed the lead position. Otherwise let it leave the screen naturally.
     if(this.warning&&this.warning.y>=PLAYER_Y-100){const lead=this.warning;lead.stage="stop";this.warning=null;this.spawnConvoy(lead);}
     else if(this.warning)this.warningPhase="leave";
@@ -174,7 +180,12 @@ export class Simulation {
     v.velocity=(y-v.y)/dt;v.y=y;
   }
   private stepStory(dt:number){
-    if(this.edition!==1)return;
+    if(this.terminalLatched&&!this.finalRequested&&!protectedRoad(this.time))this.beginStoryStop();
+    if(!this.warning&&!this.finalRequested&&!this.terminalLatched&&this.storyQueue.length)this.beginWarning();
+    if(this.finalRequested){
+      this.finalApproachElapsed+=dt;
+      if(this.finalApproachElapsed>=12){this.storyStageElapsed=0;this.mode="story-stop";this.speedFactor=1;this.jump=0;this.signals.push({kind:"story",text:"ROADSIDE STOP"});return;}
+    }
     if(this.warning){
       const w=this.warning;
       const target=this.warningPhase==="leave"?this.viewTop-72:PLAYER_Y-3;
@@ -192,29 +203,32 @@ export class Simulation {
       this.driveStory(rear,Math.max(rearTarget,front.y+125),dt,380,front.y+110);
       if(Math.abs(front.y-frontTarget)<2&&Math.abs(rear.y-rearTarget)<2)this.formationHold+=dt;
       else this.formationHold=0;
-      if(this.formationHold>=.65){
+      if(this.formationHold>=.65||this.finalApproachElapsed>=12){
         this.storyStageElapsed=0;this.mode="story-stop";this.speedFactor=1;this.jump=0;
         this.signals.push({kind:"story",text:"ROADSIDE STOP"});
       }
     }
   }
   private checkStory(){
-    if(this.edition!==1||this.finalRequested)return;
+    if(this.terminalLatched)return;
     const count=this.delivered.size;
     if(this.storyFired.has(count))return;
-    if(count===10){this.beginStoryStop();return;}
-    const cue=({3:"pace",5:"horn",8:"lights"} as const)[count as 3|5|8];
-    if(cue){this.storyFired.add(count);this.storyQueue.push(cue);if(!this.finalRequested&&!this.warning)this.beginWarning();}
+    if(count>=STORY_MILESTONES.stop){
+      this.storyFired.add(STORY_MILESTONES.stop);this.terminalLatched=true;this.storyQueue=[];
+      this.beginStoryStop();return;
+    }
+    const cue=count===STORY_MILESTONES.pace?"pace":count===STORY_MILESTONES.horn?"horn":count===STORY_MILESTONES.lights?"lights":null;
+    if(cue){this.storyFired.add(count);this.storyQueue.push(cue);if(!this.warning)this.beginWarning();}
   }
   private resetRoute() {
-    this.warning=null;this.convoy=[];this.finalRequested=false;this.formationHold=0;this.warningHold=0;this.storyQueue=[];this.storyStageElapsed=0;this.storyFired.clear();
+    this.warning=null;this.convoy=[];this.finalRequested=false;this.terminalLatched=false;this.finalApproachElapsed=0;this.formationHold=0;this.warningHold=0;this.storyQueue=[];this.storyStageElapsed=0;this.storyFired.clear();
     this.mode = "playing";
     this.railWaiting=false;this.railCleared.clear();this.activeRail=null;this.railElapsed=0;this.railCars=[];
-    this.railConsists=RAILROAD_CROSSINGS.map(()=>trainConsist(this.rng));
+    this.railConsists=distinctTrainConsists(this.rng);
     this.time = 0;
     this.speedFactor=1;
     this.x = 320;
-    this.papers = 16;
+    this.papers = STARTING_PAPERS;
     this.delivered.clear();
     this.missed.clear();
     this.hit.clear();
@@ -226,24 +240,6 @@ export class Simulation {
     this.reload = 0;
     this.reason = "";
     this.signals = [];
-  }
-  private completeEdition(){
-    this.completedEditions++;
-    this.lastEditionDelivered=this.delivered.size;
-    this.lastEditionRating=this.routeRating();
-    const previous=this.editionHazard.kind;
-    this.edition++;
-    if((this.edition-1)%EDITION_HAZARDS.length===0){
-      this.order=[...EDITION_HAZARDS];
-      for(let i=this.order.length-1;i>0;i--){
-        const j=Math.max(0,Math.min(i,Math.floor(this.rng()*(i+1))));
-        [this.order[i],this.order[j]]=[this.order[j],this.order[i]];
-      }
-      if(this.order[0]===previous)[this.order[0],this.order[1]]=[this.order[1],this.order[0]];
-    }
-    this.mode="edition";
-    this.editionCountdown=2.5;
-    this.signals.push({kind:"edition",text:"EDITION "+this.edition});
   }
   pause() {
     if (this.mode === "playing") this.mode = "paused";
@@ -257,6 +253,7 @@ export class Simulation {
     return this.x <= 276 ? "left" : this.x >= 364 ? "right" : null;
   }
   available(): Subscriber | undefined {
+    if(this.terminalLatched)return undefined;
     return HOUSTON_ROUTE.subscribers.find(
       (t) =>
         !this.delivered.has(t.id) &&
@@ -305,13 +302,8 @@ export class Simulation {
         this.storyStageElapsed=0;
         if(this.mode==="story-stop")this.mode="story-arrest";
         else if(this.mode==="story-arrest")this.mode="story-arrival";
-        else this.completeEdition();
+        else this.finish("ROUTE COMPLETE");
       }
-      return;
-    }
-    if(this.mode==="edition"){
-      this.editionCountdown=Math.max(0,this.editionCountdown-dt);
-      if(this.editionCountdown<=1e-9)this.resetRoute();
       return;
     }
     if(this.mode!=="playing")return;
@@ -429,7 +421,7 @@ export class Simulation {
         continue;
       }
       const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
-      if ((tall || altitude < 15) && this.invuln === 0) {
+      if ((tall || altitude < 15) && this.invuln === 0&&!this.terminalLatched) {
         this.hit.add(h.id);
         this.lives--;
         this.invuln = 1.6;
@@ -446,14 +438,14 @@ export class Simulation {
        Math.abs(PLAYER_Y-pose.y)<special.halfDepth+10){
       if(this.jumpHeight()>=special.clearance){
         this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR!"});
-      }else if(this.invuln===0){
+      }else if(this.invuln===0&&!this.terminalLatched){
         this.hit.add(id);this.lives--;this.invuln=1.6;
         this.signals.push({kind:"crash",text:"WATCH OUT! "+special.name});
         if(this.lives<=0){this.finish("BIKE DOWN");return;}
       }
     }
     // Buildings/props are static world geometry, shared with the renderer.
-    if (this.invuln === 0) {
+    if (this.invuln === 0&&!this.terminalLatched) {
       const building = BUILDINGS.find(b => !this.hit.has(b.id) &&
         Math.abs(this.x-b.x) < (b.halfWidth ?? 36*b.scale)+10 &&
         Math.abs(this.y(b.at)-PLAYER_Y-9) < (b.halfDepth ?? 20*b.scale)+8);
@@ -479,25 +471,12 @@ export class Simulation {
         Math.abs(refillBundleY(b,this.time)-PLAYER_Y)<=BUNDLE_PICKUP_HALF_DEPTH &&
         Math.abs(this.x-b.x)<=BUNDLE_PICKUP_HALF_WIDTH) {
         this.collected.add(i);
-        this.papers = Math.min(24, this.papers + 3);
+        this.papers = Math.min(PAPER_CAPACITY, this.papers + REFILL_YIELD);
         this.signals.push({ kind:"bundle", text:"+3 PAPERS" });
       }
     }
-    if (this.time >= HOUSTON_ROUTE.duration) {
-      if (this.edition===1) this.beginStoryStop();
-      else this.completeEdition();
-    }
+    if(this.time>=HOUSTON_ROUTE.duration&&!this.terminalLatched){this.finish("TIME EXPIRED");return;}
     if(this.mode==="playing")this.stepStory(dt);
   }
-  rating() { return this.mode==="edition"?this.lastEditionRating:this.routeRating(); }
-  private routeRating() {
-    const n = this.delivered.size;
-    return n >= (this.edition===1?10:12)
-        ? "GOLD"
-        : n >= 10
-          ? "SILVER"
-          : n >= 8
-            ? "BRONZE"
-            : "TRY AGAIN";
-  }
+  rating(){const n=this.delivered.size;return n>=DELIVERY_GOAL?"GOLD":n>=16?"SILVER":n>=12?"BRONZE":"TRY AGAIN";}
 }

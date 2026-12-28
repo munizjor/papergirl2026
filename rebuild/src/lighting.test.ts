@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {EDGE_PROPS, HOUSTON_ROUTE,INTERSECTIONS} from "./route.ts";
+import {EDGE_PROPS, HOUSTON_ROUTE,INTERSECTIONS} from "./extended-route.ts";
 import {DAWN,dawnEnabled,dawnVisible,lampPose,lightWeight,poolPixels,dawnVehicleTint} from "./lighting.ts";
 test("dawn is a fixed route grade with a development-only comparison switch",()=>{
  assert.equal(dawnEnabled(true,"off"),false);assert.equal(dawnEnabled(false,"off"),true);
@@ -20,7 +20,7 @@ test("street lamps have mirrored pitches, exact world anchored emitters, and sho
 });
 test("all 21 lamps occupy deterministic grass verge locations and leave deliveries clear",()=>{
  const lamps=EDGE_PROPS.filter(p=>p.kind==="streetlamp"), added=lamps.filter(p=>p.id.startsWith("dawn-lamp-"));
- assert.equal(lamps.length,21);assert.equal(added.length,14);assert.equal(new Set(lamps.map(p=>p.id)).size,21);
+ assert.equal(lamps.length,35);assert.equal(added.length,14);assert.equal(new Set(lamps.map(p=>p.id)).size,35);
  for(const p of added){
   assert.equal(p.solid,true);
   assert.ok(p.x<160||p.x>480);

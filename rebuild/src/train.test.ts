@@ -4,10 +4,10 @@ import {Simulation,STEP,PLAYER_Y} from "./sim.ts";
 const idle={left:false,right:false,throw:false,jump:false,forward:false};
 const all={...idle,left:true,throw:true,jump:true,forward:true};
 test("train crossing automatically stops the rider before the tracks and holds route time, lives and deliveries",()=>{
- const s=new Simulation(()=>.99);s.start();s.time=12.85;s.x=320;
+ const s=new Simulation(()=>.99);s.start();s.time=48.85;s.x=320;
  s.tick(.3,all);
  assert.equal(s.railWaiting,true);
- assert.ok(s.time<14);
+ assert.ok(s.time<50);
  assert.ok(PLAYER_Y-s.trainPoses()[0].y>90);
  assert.equal(s.editionHazard.halfWidth,96);assert.equal(s.editionHazard.halfDepth,24);
  assert.equal(s.speedFactor,0);assert.equal(s.jump,0);
@@ -24,7 +24,7 @@ test("train crossing automatically stops the rider before the tracks and holds r
 });
 test("engine-only and four, ten, fifteen, or twenty car trains are selected with varied cargo",()=>{
  for(const [rng,count] of [[0,0],[.21,4],[.41,10],[.61,15],[.99,20]] as const){
-  let n=0;const s=new Simulation(()=>n++===0?rng:(n%4)/4);s.start();s.time=12.85;s.tick(.3,idle);
+  let n=0;const s=new Simulation(()=>n++===0?rng:(n%4)/4);s.start();s.time=48.85;s.tick(.3,idle);
   const poses=s.trainPoses();assert.equal(poses.length,count+1);
   assert.equal(poses[0].kind,"engine");
   for(let i=1;i<poses.length;i++){assert.ok(poses[i-1].x>poses[i].x);assert.equal(poses[i].y,poses[0].y);}
@@ -35,7 +35,7 @@ test("engine-only and four, ten, fifteen, or twenty car trains are selected with
  }
 });
 
-import {RAILROAD_CROSSINGS,HOUSTON_ROUTE} from "./route.ts";
+import {RAILROAD_CROSSINGS,HOUSTON_ROUTE} from "./extended-route.ts";
 test("two independent train crossings stop each edition, including non-train surprise editions",()=>{
  for(const edition of [1,2,3,15,16]){
   const s=new Simulation(()=>0);s.start();s.edition=edition;
@@ -52,6 +52,6 @@ test("two independent train crossings stop each edition, including non-train sur
   }
   assert.equal(s.completedCrossings,2);
   s.time=HOUSTON_ROUTE.duration-.005;s.x=320;s.tick(STEP,idle);
-  if(edition>1){assert.equal(s.mode,"edition");s.tick(2.5,idle);assert.equal(s.completedCrossings,0);}
+  assert.equal(s.mode,"results");s.start();assert.equal(s.completedCrossings,0);
  }
 });

@@ -18,8 +18,6 @@ test("HUD countdown keeps a stable seconds format; standard gamepad bindings ref
  assert.equal(PAD_BUTTONS.jump,0);assert.equal(PAD_BUTTONS.throw,1);assert.equal(PAD_BUTTONS.forward,12);
 });
 
-test("results read final values, preserve edition and run deliveries, and do not hardcode mockup numbers",()=>{
- const first=routeResultRows({edition:1,delivered:7,totalDelivered:7,score:700,completedEditions:0,best:1500,speedFactor:1,goal:12});
- assert.deepEqual(first,[["DELIVERIES","7/12"],["POINTS","0700"],["EDITIONS","0"],["BEST","1500"],["PACE","100%"]]);
- assert.deepEqual(routeResultRows({edition:3,delivered:4,totalDelivered:26,score:2600,completedEditions:2,best:5000,speedFactor:1.35,goal:12}),[["DELIVERIES","4/12 · 26 total"],["POINTS","2600"],["EDITIONS","2"],["BEST","5000"],["PACE","135%"]]);
+test("results use live values without an edition counter",()=>{
+ assert.deepEqual(routeResultRows({delivered:7,score:700,best:1500,speedFactor:1,goal:20}),[["DELIVERIES","7/20"],["POINTS","0700"],["BEST","1500"],["PACE","100%"]]);
 });

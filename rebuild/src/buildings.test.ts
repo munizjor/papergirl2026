@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {BUILDINGS,HOUSTON_ROUTE} from "./route.ts";
+import {BUILDINGS,HOUSTON_ROUTE} from "./extended-route.ts";
 import {buildingFrame,buildingLandmarkName,buildingDisplayWidth,buildingWalkway,walkwayPoints,walkwayOutline,isOriginalLandmark,NEW_LANDMARKS} from "./buildings.ts";
 test("all 8 landmarks have exactly one stable lot per edition, away from deliveries",()=>{
   const special=BUILDINGS.filter(b=>buildingLandmarkName(b));

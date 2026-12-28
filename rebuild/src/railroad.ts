@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import { railroadCrossingY, railroadSigns, railroadSignY, type EditionHazard } from "./route.ts";
+import { railroadCrossingY, railroadSigns, railroadSignY, type EditionHazard } from "./extended-route.ts";
 
 /** Paint the unbroken rail corridor in world coordinates, including the sidewalks. */
 export function drawRailroad(g:Phaser.GameObjects.Graphics, hazards:readonly EditionHazard[], time:number, viewTop:number, viewBottom:number, width:number) {

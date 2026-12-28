@@ -20,3 +20,13 @@ export function trainCleared(cars:readonly FreightKind[],elapsed:number,worldWid
   const tail=trainPoses(cars,elapsed,0).at(-1)!;
   return tail.x-(tail.kind==="engine"?ENGINE_HALF:CAR_HALF)>worldWidth;
 }
+
+/** The two independently authored crossings always have different waits. */
+export function distinctTrainConsists(rng:()=>number):FreightKind[][]{
+ const first=trainConsist(rng);let second=trainConsist(rng);
+ if(second.length===first.length){
+  const count=choice(TRAIN_LENGTHS.filter(n=>n!==first.length),rng);
+  second=Array.from({length:count},()=>choice(FREIGHT_KINDS,rng));
+ }
+ return [first,second];
+}
