@@ -170,6 +170,13 @@ for(const [id,at,x] of [
  ["oak-extra-right-1",1.5,499],["oak-extra-right-46",46.5,499],["oak-extra-right-89",89,499]
 ] as const)EDGE_PROPS.push({id,at,x,kind:"tree",solid:true});
 
+// Four new dawn fixtures (+50%, rounded up from seven). The bases sit in
+// existing verge gaps and stay non-solid to preserve delivery and collisions.
+for(const [id,at,x] of [
+ ["dawn-lamp-19",19,499],["dawn-lamp-29",29,141],
+ ["dawn-lamp-45",45.5,155],["dawn-lamp-72",72.5,499]
+] as const)EDGE_PROPS.push({id,at,x,kind:"streetlamp",solid:false});
+
 // One unusual encounter per edition, in a subscriber-free stretch of the road.
 // The signed railroad crossing opens Edition 1; the gullwing follows in Edition 2.
 export const EDITION_HAZARDS = ["train","gullwing","semi","ufo","birds","plane","helicopter","bus","tractor","ambulance","motorcycle","parade-float","street-sweeper","balloon","delivery-van"] as const;

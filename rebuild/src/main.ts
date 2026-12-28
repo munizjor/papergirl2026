@@ -5,6 +5,7 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
+import { DAWN,dawnEnabled,dawnVisible,lampPose,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
 import { oakVisual,sceneryGroundDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
@@ -264,6 +265,18 @@ class RouteScene extends Phaser.Scene {
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
   private props: { sprite: Phaser.GameObjects.Image; at:number; id:string; tree:boolean }[] = [];
   private oakShadows!:Phaser.GameObjects.Graphics;
+  private dawnAmbient!:Phaser.GameObjects.Rectangle;
+  private dawnWasLit=false;
+  private readonly dawnOn=dawnEnabled(import.meta.env.DEV,new URLSearchParams(location.search).get("lighting"));
+  private lamps:{at:number;x:number;pool:Phaser.GameObjects.Image;halo:Phaser.GameObjects.Image;bulb:Phaser.GameObjects.Rectangle}[]=[];
+  private createLightTexture(key:string,rx:number,ry:number,color:number,intensity:number){
+    if(this.textures.exists(key))return;
+    const p=poolPixels(rx,ry,color,intensity),texture=this.textures.createCanvas(key,p.w,p.h);
+    if(!texture)throw Error("Unable to create dawn light texture");
+    const pixels=texture.context.createImageData(p.w,p.h);pixels.data.set(p.rgba);
+    texture.context.putImageData(pixels,0,0);texture.refresh();texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
+  }
+
   private streetCanopies=new Map<string,Phaser.GameObjects.Image>();
   private styleOak(sprite:Phaser.GameObjects.Image,id:string,x:number,y=0){
     const v=oakVisual(id,x,sim.edition);
@@ -327,7 +340,6 @@ class RouteScene extends Phaser.Scene {
       "walk-tile",
       "skyline",
       "newsbox",
-      "streetlamp",
       "mailbox",
       "target",
       "target-done",
@@ -351,6 +363,7 @@ class RouteScene extends Phaser.Scene {
       "rider3",
     ])
       this.load.image(k, base + k + ".png" + (/^car(?:-(?:front|left|right|up-right|down-right|up-left|down-left))?[0-2]$/.test(k) ? "?v=traffic-v17" : ""));
+    this.load.spritesheet("dawn-streetlights",base+"dawn-streetlights.png",{frameWidth:DAWN.lampWidth,frameHeight:DAWN.lampHeight});
     this.load.spritesheet("houston-oaks",base+"houston-oaks.png",{frameWidth:OAK_FRAME_WIDTH,frameHeight:OAK_FRAME_HEIGHT});
     this.load.spritesheet("houston-buildings",base+"houston-buildings.png",{frameWidth:BUILDING_FRAME_WIDTH,frameHeight:BUILDING_FRAME_HEIGHT});
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
@@ -372,7 +385,15 @@ class RouteScene extends Phaser.Scene {
     this.stripes = this.add.graphics();
     this.lots = this.add.graphics().setDepth(.25);
     this.paths = this.add.graphics().setDepth(0.5);
-    this.oakShadows = this.add.graphics().setDepth(.85);
+    this.oakShadows = this.add.graphics().setDepth(.97);
+    this.createLightTexture("dawn-pool",DAWN.radiusX,DAWN.radiusY,DAWN.lamp,DAWN.intensity);
+    this.createLightTexture("dawn-halo",7,6,DAWN.lamp,.36);
+    // Grade the terrain, cross streets, rails, and walks before local
+    // amber pools. World sprites share the same grade via tint; UI does not.
+    // This keeps the lamps bright without painting light through rooftops.
+    this.dawnAmbient=this.add.rectangle(W/2,(WORLD_TOP+WORLD_BOTTOM)/2,W,WORLD_HEIGHT,DAWN.ambient)
+      .setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(.91).setVisible(false);
+
     // Mask canopy overlays to both public sidewalks and asphalt. The original depth-sorted tree
     // remains in its yard; the road portion draws above the moving rider and
     // passing traffic without changing any collision geometry.
@@ -385,7 +406,7 @@ class RouteScene extends Phaser.Scene {
     }
     this.junctionMarkings=this.add.graphics().setDepth(.8);
     this.railroad=this.add.graphics().setDepth(.9);
-    this.marker = this.add.graphics().setDepth(4);
+    this.marker = this.add.graphics().setDepth(9.05);
     const banner = this.add
       .text(12, 8, "06:00 AM  /  HOUSTON", {
         fontFamily: "monospace",
@@ -397,9 +418,17 @@ class RouteScene extends Phaser.Scene {
       .setDepth(9).setScrollFactor(0);
     banner.setShadow(1, 1, "#182b31", 0, true, true);
     for (const prop of EDGE_PROPS) {
-      const tree=prop.kind==="tree";
-      const sprite=this.add.image(prop.x,0,tree?"houston-oaks":prop.kind,tree?0:undefined)
+      const tree=prop.kind==="tree",lamp=prop.kind==="streetlamp";
+      const sprite=this.add.image(prop.x,0,tree?"houston-oaks":lamp?"dawn-streetlights":prop.kind,tree?0:lamp?lampPose(prop.x,0).frame:undefined)
         .setOrigin(.5,.9).setScale(.9).setDepth(1);
+      if(lamp){
+        const p=lampPose(prop.x,0);
+        sprite.setOrigin(p.originX,p.originY).setScale(1).setDepth(2.9);
+        this.lamps.push({at:prop.at,x:prop.x,
+          pool:this.add.image(p.groundX,0,"dawn-pool").setDepth(.92).setVisible(false),
+          halo:this.add.image(p.headX,0,"dawn-halo").setDepth(3.05).setVisible(false),
+          bulb:this.add.rectangle(p.headX,0,5,2,DAWN.emitter).setDepth(3.06).setVisible(false)});
+      }
       if(tree){
         this.styleOak(sprite,prop.id,prop.x);
         const overlay=this.add.image(prop.x,0,"houston-oaks",0).setMask(canopyMask);
@@ -481,7 +510,7 @@ class RouteScene extends Phaser.Scene {
     this.specialShadow = this.add.ellipse(0,0,1,1,0x132d2d,.42).setDepth(4.7).setVisible(false);
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
     this.freight=this.add.graphics().setDepth(5.4);
-    this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"9px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(7).setVisible(false);
+    this.specialWarning = this.add.text(0,0,"", {fontFamily:"monospace",fontSize:"9px",color:"#fff5af",backgroundColor:"#6f3934",padding:{x:5,y:3}}).setOrigin(.5).setDepth(9.1).setVisible(false);
     for (const _ of HOUSTON_ROUTE.bundles)
       this.bundles.push(
         this.add.image(320, 0, "paper").setScale(1.5).setDepth(3),
@@ -671,6 +700,32 @@ class RouteScene extends Phaser.Scene {
       s.sprite.setY(Math.round(y)).setDepth(sceneryGroundDepth(y)).setVisible(y > viewTop-s.sprite.displayHeight && y < viewBottom + s.sprite.displayHeight);
       s.landmarkLabel?.setY(Math.round(y+36)).setVisible(y+36>viewTop&&y+36<viewBottom);
     }
+    const lit=dawnVisible(sim.mode,this.dawnOn);
+    this.dawnAmbient.setVisible(lit);
+    if(this.dawnWasLit!==lit){
+      this.dawnWasLit=lit;
+      for(const object of this.children.list){
+        if(object instanceof Phaser.GameObjects.Image && object.depth<8.8 &&
+          !["dawn-pool","dawn-halo"].includes(object.texture.key)){
+          if(lit)object.setTint(DAWN.ambient);else object.clearTint();
+        }
+      }
+    }
+    for(const lamp of this.lamps){
+      const y=PLAYER_Y+(t-lamp.at)*ROAD_SPEED,p=lampPose(lamp.x,y);
+      const groundVisible=lit&&p.groundY>viewTop-DAWN.radiusY&&p.groundY<viewBottom+DAWN.radiusY;
+      lamp.pool.setPosition(Math.round(p.groundX),Math.round(p.groundY)).setVisible(groundVisible);
+      // Only emit the bright post-grade lens where no building or oak
+      // occludes it. The underlying baked lens still renders in world order.
+      const headVisible=lit&&p.headY>viewTop-7&&p.headY<viewBottom+7;
+      const occluded=headVisible&&(
+        this.scenery.some(b=>b.sprite.visible&&b.sprite.getBounds().contains(p.headX,p.headY))||
+        this.props.some(b=>b.tree&&b.sprite.visible&&b.sprite.getBounds().contains(p.headX,p.headY))||
+        [...this.houses.values()].some(b=>b.house.visible&&b.house.getBounds().contains(p.headX,p.headY))
+      );
+      lamp.halo.setPosition(Math.round(p.headX),Math.round(p.headY)).setVisible(headVisible&&!occluded);
+      lamp.bulb.setPosition(Math.round(p.headX),Math.round(p.headY)).setVisible(headVisible&&!occluded);
+    }
     const next = HOUSTON_ROUTE.subscribers.find(
       (s) =>
         !sim.delivered.has(s.id) && !sim.missed.has(s.id) && s.at + 1.1 >= t,
@@ -725,6 +780,15 @@ class RouteScene extends Phaser.Scene {
         const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);
         a.sprite.setAngle(visual.angle);
+        if(visible&&lit){
+          // Strongest nearby pool only; traffic silhouettes stay crisp.
+          let weight=0;
+          for(const lamp of this.lamps)if(lamp.pool.visible){
+            const dx=(x-lamp.pool.x)/DAWN.radiusX,dy=(y-lamp.pool.y)/DAWN.radiusY;
+            if(Math.abs(dx)<1&&Math.abs(dy)<1)weight=Math.max(weight,lightWeight(Math.hypot(dx,dy)));
+          }
+          a.sprite.setTint(dawnVehicleTint(weight));
+        }
       }
       if (isAnimal(h)) {
         a.sprite.setTexture(h.kind + (Math.floor(t * (sim.chasing(h) ? 12 : 5)) % 4));
