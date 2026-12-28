@@ -472,3 +472,15 @@ test("wide roots beyond the old trunk radius cost a life for both roadside and r
   assert.ok(checked>0);
  }
 });
+
+test("the drawn bicycle hop is 80% lower without altering existing arcade clearance timing",()=>{
+ const s=new Simulation();s.start();s.jump=.55;
+ assert.ok(Math.abs(s.jumpHeight()-58)<1e-8);
+ assert.ok(Math.abs(s.jumpVisualHeight()-11.6)<1e-8);
+ s.jump=0;assert.equal(s.jumpVisualHeight(),0);
+ s.tick(STEP,{...idle,jump:true});
+ assert.equal(s.signals.filter(e=>e.kind==="jump").length,1);
+ let highest=0;for(let i=0;i<70;i++){highest=Math.max(highest,s.jumpVisualHeight());s.tick(STEP,idle);}
+ assert.ok(highest>11&&highest<=11.6+.001);
+ assert.equal(s.jumpVisualHeight(),0);
+});

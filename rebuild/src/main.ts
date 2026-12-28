@@ -883,7 +883,7 @@ class RouteScene extends Phaser.Scene {
       this.bundles[i].setPosition(b.x,Math.round(y))
         .setVisible(!sim.collected.has(i)&&y>viewTop-20&&y<viewBottom+20);
     }
-    const altitude = sim.jumpHeight();
+    const altitude = sim.jumpVisualHeight();
     this.paceFX.clear();
     if (sim.mode==="playing" && sim.speedFactor>1.04 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const strength=Math.min(1,(sim.speedFactor-1)/(BOOST_FACTOR-1));

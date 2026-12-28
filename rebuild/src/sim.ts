@@ -10,7 +10,7 @@ export const PLAYER_Y = 315,
   MAX_X = 612;
 export const WALK_LEFT = 188, WALK_RIGHT = 452;
 export const DELIVERY_RANGE = 25;
-export const BOOST_FACTOR=1.35, JUMP_DURATION=1.10, JUMP_APEX=58, CAR_CLEARANCE=31;
+export const BOOST_FACTOR=1.35, JUMP_DURATION=1.10, JUMP_APEX=58, JUMP_VISUAL_SCALE=.2, CAR_CLEARANCE=31;
 export function deliveryX(t: Subscriber) {
   return t.setback ? (t.side === "left" ? WALK_LEFT : WALK_RIGHT) : (t.side === "left" ? 245 : 395);
 }
@@ -292,6 +292,9 @@ export class Simulation {
     return isAnimal(h) && this.time >= h.at - 0.7 && this.time <= h.at + 0.9;
   }
   jumpHeight(){ return this.jump>0 ? Math.sin(Math.PI*(1-this.jump/JUMP_DURATION))*JUMP_APEX : 0; }
+  // Keep the existing arcade clearance window (including timed car dodges)
+  // while drawing the much smaller, more believable bicycle hop.
+  jumpVisualHeight(){return this.jumpHeight()*JUMP_VISUAL_SCALE;}
   /** Fixed-size substeps retain encounters at boosted speed even if a render supplies a larger delta. */
   tick(dt:number,input:Input){
     if(!Number.isFinite(dt)||dt<=0)return;
