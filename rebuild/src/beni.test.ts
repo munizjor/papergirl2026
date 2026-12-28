@@ -64,6 +64,7 @@ test("Beni greets early and returns for the real first train every ordinary and 
    s.tick(STEP,{...idle,forward:boost});const q=s.beni.pose(s.time*90);
    if(q?.speech==="Hi paper girl!")greeting=true;
    if(s.railWaiting&&!rail)rail=true;
+   if(s.railWaiting&&s.railroadWarning?.at===50&&s.trainPoses().length)assert.ok(s.trainPoses().length>=16,"Beni always waits for fifteen or more freight cars plus engine");
    if(q?.speech==="♥"&&s.railWaiting&&s.railroadWarning?.at===50){heart=true;assert.equal(q.frame,"stopped");}
    if(rail&&!s.railWaiting&&s.completedCrossings===1&&q&&q.speed>10){after=true;break;}
   }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {Simulation,STEP,PLAYER_Y} from "./sim.ts";
+import {trainPoses,trainConsist,distinctTrainConsists} from "./train.ts";
 const idle={left:false,right:false,throw:false,jump:false,forward:false};
 const all={...idle,left:true,throw:true,jump:true,forward:true};
 test("train crossing automatically stops the rider before the tracks and holds route time, lives and deliveries",()=>{
@@ -22,16 +23,27 @@ test("train crossing automatically stops the rider before the tracks and holds r
  assert.equal(s.lives,before[2]);assert.equal(s.papers,before[3]);
  const resumed=s.time;s.tick(.2,idle);assert.ok(s.time>resumed);
 });
-test("engine-only and four, ten, fifteen, or twenty car trains are selected with varied cargo",()=>{
- for(const [rng,count] of [[0,0],[.21,4],[.41,10],[.61,15],[.99,20]] as const){
-  let n=0;const s=new Simulation(()=>n++===0?rng:(n%4)/4);s.start();s.time=48.85;s.tick(.3,idle);
-  const poses=s.trainPoses();assert.equal(poses.length,count+1);
+test("train travels 40% slower, and the first crossing always has at least fifteen freight cars",()=>{
+ const a=trainPoses([],0,0)[0],b=trainPoses([],1,0)[0];
+ assert.equal(b.x-a.x,312);
+ for(const seed of [0,.21,.41,.61,.99]){
+  let n=0;const rng=()=>n++===0?seed:(n%4)/4;
+  const [first,second]=distinctTrainConsists(rng);
+  assert.ok(first.length===15||first.length===20);
+  assert.notEqual(first.length,second.length);
+  assert.ok(new Set(first).size>=3);
+  n=0;const s=new Simulation(rng);s.start();s.time=48.85;s.tick(.3,idle);
+  const poses=s.trainPoses();assert.equal(poses.length,first.length+1);
   assert.equal(poses[0].kind,"engine");
   for(let i=1;i<poses.length;i++){assert.ok(poses[i-1].x>poses[i].x);assert.equal(poses[i].y,poses[0].y);}
-  if(count>=4)assert.ok(new Set(poses.slice(1).map(p=>p.kind)).size>=3);
   let elapsed=0;
-  while(s.railWaiting&&elapsed<15){s.tick(STEP,idle);elapsed+=STEP;}
-  assert.ok(elapsed>1&&elapsed<15);assert.equal(s.railWaiting,false);assert.equal(s.trainPoses().length,0);
+  while(s.railWaiting&&elapsed<20){s.tick(STEP,idle);elapsed+=STEP;}
+  assert.ok(elapsed>9&&elapsed<20);assert.equal(s.railWaiting,false);assert.equal(s.trainPoses().length,0);
+ }
+});
+test("the later crossing retains engine-only and four, ten, fifteen, or twenty freight car varieties",()=>{
+ for(const [rng,count] of [[0,0],[.21,4],[.41,10],[.61,15],[.99,20]] as const){
+  assert.equal(trainConsist(()=>rng).length,count);
  }
 });
 
@@ -44,6 +56,10 @@ test("two independent train crossings stop each edition, including non-train sur
    assert.equal(s.railroadWarning?.at,h.at);
    s.tick(.3,all);assert.ok(s.railWaiting);assert.equal(s.time,h.at-1.05);
    const state=[s.time,s.x,s.lives,s.papers,s.score];
+   // Longer first waits change the independent traffic phase. Allow cars
+   // already on the second crossing to clear before expecting an engine.
+   for(let j=0;j<600&&!s.trainPoses().length&&s.railWaiting;j++)s.tick(STEP,all);
+   assert.ok(s.trainPoses().length>0);assert.deepEqual([s.time,s.x,s.lives,s.papers,s.score],state);
    assert.ok(PLAYER_Y-s.trainPoses()[0].y>90);
    s.tick(.4,all);assert.deepEqual([s.time,s.x,s.lives,s.papers,s.score],state);
    let guard=0;while(s.railWaiting&&guard++<1200)s.tick(STEP,all);
