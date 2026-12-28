@@ -43,3 +43,18 @@ test("streetlight overhang extends toward the sidewalk but only base is collidab
  assert.ok(right.headX<=480&&right.headX>435);
  assert.ok(DAWN.headHeight>=49);
 });
+
+test("scenery fixture and canopy layers share ground-anchor ordering, including the emitter",async()=>{
+ const {lampDepths}=await import("./lighting.ts");
+ const {sceneryGroundDepth,sceneryOverlayDepth}=await import("./oaks.ts");
+ for(const [far,near] of [[100,180],[500,540],[-1400,-1300],[850,940]]){
+  const back=lampDepths(far),front=lampDepths(near);
+  assert.ok(back.fixture<sceneryGroundDepth(near));
+  assert.ok(back.halo<sceneryGroundDepth(near));
+  assert.ok(back.overlayHalo<sceneryOverlayDepth(near));
+  assert.ok(front.fixture>sceneryGroundDepth(far));
+  assert.ok(front.overlay>sceneryOverlayDepth(far));
+  assert.ok(front.overlayHalo>front.overlay);
+  assert.ok(front.pool<back.fixture);
+ }
+});

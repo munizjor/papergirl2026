@@ -33,7 +33,7 @@ test("pause freezes the simulation; restart resets state", () => {
   s.start();
   assert.equal(s.time, 0);
   assert.equal(s.x, 320);
-  assert.equal(s.lives, 3);
+  assert.equal(s.lives, 5);
 });
 test("delivery awards once and a missed delivery never removes a life", () => {
   const s = new Simulation();
@@ -49,7 +49,7 @@ test("delivery awards once and a missed delivery never removes a life", () => {
   assert.equal(s.delivered.size, 1);
   assert.equal(s.score, 100);
   advance(s, HOUSTON_ROUTE.subscribers[1].at + 1.3);
-  assert.equal(s.lives, 3);
+  assert.equal(s.lives, 5);
   assert.ok(s.missed.has(HOUSTON_ROUTE.subscribers[1].id));
 });
 function pilot(s:Simulation,skip=0,boost=false){
@@ -71,7 +71,7 @@ test("ordinary route supports a clean 20-delivery run from steering and pickup c
  const s=new Simulation(()=>.42);s.start();const r=pilot(s);
  console.log("clean route:",JSON.stringify({time:s.time,real:s.elapsedReal,lives:s.lives,delivered:s.delivered.size,waits:r.waits,papers:s.papers,crossings:s.completedCrossings}));
  assert.equal(s.delivered.size,20,JSON.stringify({time:s.time,hit:[...s.hit],missed:[...s.missed],papers:s.papers,...r}));
- assert.equal(s.mode,"story-stop");assert.equal(s.lives,3);assert.equal(s.completedCrossings,2);
+ assert.equal(s.mode,"story-stop");assert.equal(s.lives,5);assert.equal(s.completedCrossings,2);
  s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);assert.equal(s.mode,"results");assert.equal(s.reason,"ROUTE COMPLETE");
 });
 
@@ -85,12 +85,12 @@ test("timed airborne vault clears straight, crossing and turning cars; grounded 
     while(leave>center&&!carOverlapsRider(trafficPose(h,leave),x))leave-=STEP;
     assert.ok(enter<leave,`collision fixture ${h.id}`);
     const late=new Simulation();late.start();late.time=enter-STEP;late.x=x;late.tick(STEP,{...idle,jump:true});
-    assert.equal(late.lives,2,`late jump hits ${h.id}`);
+    assert.equal(late.lives,4,`late jump hits ${h.id}`);
     const ground=new Simulation();ground.start();ground.time=enter-STEP;ground.x=x;ground.tick(STEP,idle);
-    assert.equal(ground.lives,2,`grounded rider hits ${h.id}`);
+    assert.equal(ground.lives,4,`grounded rider hits ${h.id}`);
     const vault=new Simulation();vault.start();vault.time=enter-.28;vault.x=x;vault.tick(STEP,{...idle,jump:true});
     advance(vault,leave+.035);
-    assert.equal(vault.lives,3,`timed jump clears ${h.id} through landing`);
+    assert.equal(vault.lives,5,`timed jump clears ${h.id} through landing`);
     assert.ok(vault.clearedCars.has(h.id));
     assert.ok(!vault.hit.has(h.id));
   }
@@ -162,12 +162,12 @@ test("solid house and edge-prop footprints cause one fair bump and recovery",()=
  const b=BUILDINGS.find(b=>b.at>20)!;
  s.x=b.x;s.time=b.at;
  s.tick(STEP,idle);
- assert.equal(s.lives,2);assert.ok(s.hit.has(b.id));
+ assert.equal(s.lives,4);assert.ok(s.hit.has(b.id));
  for(let i=0;i<20;i++)s.tick(STEP,idle);
- assert.equal(s.lives,2);
+ assert.equal(s.lives,4);
  s.start();const p=EDGE_PROPS.find(p=>p.solid&&p.at>20)!;
  s.x=p.x;s.time=p.at;
- s.tick(STEP,idle);assert.equal(s.lives,2);assert.ok(s.hit.has(p.id));
+ s.tick(STEP,idle);assert.equal(s.lives,4);assert.ok(s.hit.has(p.id));
 });
 
 // Collision integrates the shared vehicle poses, including rotated vehicles.
@@ -176,8 +176,8 @@ test("crossing and merging vehicles can hit a rider but leave an alternate path"
  const turn=HOUSTON_ROUTE.hazards.find(h=>h.movement==="turn")!;
  for(const [h,t,safeX] of [[cross,cross.intersectionAt!,345],[turn,turn.intersectionAt!+2.22,245]] as const){
   const s=new Simulation();s.start();s.time=t;s.x=trafficPose(h,t).x;
-  s.tick(STEP,idle);assert.ok(s.hit.has(h.id));assert.equal(s.lives,2);
-  s.start();s.time=t;s.x=safeX;s.tick(STEP,idle);assert.equal(s.lives,3);
+  s.tick(STEP,idle);assert.ok(s.hit.has(h.id));assert.equal(s.lives,4);
+  s.start();s.time=t;s.x=safeX;s.tick(STEP,idle);assert.equal(s.lives,5);
  }
 });
 
@@ -204,9 +204,9 @@ test("boosted jump remains correctly timed, buildings cannot be vaulted",()=>{
  // Calculate the bigger car’s contact window rather than relying on the old 32px footprint.
  const enter=h.at-(trafficPose(h,h.at).halfDepth??44)/45;s.time=enter-.38;s.tick(STEP,{...idle,forward:true,jump:true});
  while(s.time<h.at+.8&&s.mode==="playing")s.tick(STEP,{...idle,forward:true});
- assert.equal(s.lives,3);assert.ok(s.clearedCars.has(h.id));
+ assert.equal(s.lives,5);assert.ok(s.clearedCars.has(h.id));
  const b=BUILDINGS.find(b=>b.at>20)!;s.start();s.x=b.x;s.time=b.at;s.jump=.55;
- s.tick(STEP,idle);assert.equal(s.lives,2);assert.ok(s.hit.has(b.id));
+ s.tick(STEP,idle);assert.equal(s.lives,4);assert.ok(s.hit.has(b.id));
 });
 test("boosted route allows deliveries with ordinary steering controls",()=>{
  const s=new Simulation(()=>.42);s.start();const r=pilot(s,0,true);console.log("boosted route:",JSON.stringify({time:s.time,real:s.elapsedReal,lives:s.lives,delivered:s.delivered.size,waits:r.waits,papers:s.papers,mode:s.mode}));
@@ -224,7 +224,7 @@ test("fresh route and every retry contain two railway crossings",()=>{
 test("retry resets state and rotates all 15 surprise hazards independently",()=>{
  const s=new Simulation(()=>.42),seen=[];
  for(let i=0;i<31;i++){s.start();seen.push(s.editionHazard.kind);
- assert.equal(s.score,0);assert.equal(s.lives,3);assert.equal(s.papers,16);
+ assert.equal(s.score,0);assert.equal(s.lives,5);assert.equal(s.papers,16);
  s.time=149.99;s.score=100;s.tick(STEP,idle);assert.equal(s.mode,"results");}
  assert.deepEqual(seen.slice(0,15),[...EDITION_HAZARDS]);assert.equal(new Set(seen.slice(15,30)).size,15);
  assert.notEqual(seen[14],seen[15]);assert.notEqual(seen[29],seen[30]);
@@ -272,7 +272,7 @@ test("warning SUV finishes independently without changing lives or interrupting 
  const s=new Simulation();s.start();s.invuln=100;
  for(let i=0;i<5;i++){const t=HOUSTON_ROUTE.subscribers[i];s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.tick(STEP,{...idle,throw:true});}
  const before=s.time;assert.equal(s.storyPose().stage,"pace");
- for(let i=0;i<1800&&s.storyPose().visible;i++)s.tick(STEP,idle);assert.equal(s.storyPose().visible,false);assert.equal(s.mode,"playing");assert.ok(s.time>before);assert.equal(s.lives,3);
+ for(let i=0;i<1800&&s.storyPose().visible;i++)s.tick(STEP,idle);assert.equal(s.storyPose().visible,false);assert.equal(s.mode,"playing");assert.ok(s.time>before);assert.equal(s.lives,5);
 });
 
 test("overlapping warnings play in order, one SUV, without duplicate delivery cues",()=>{
@@ -285,7 +285,7 @@ test("overlapping warnings play in order, one SUV, without duplicate delivery cu
  for(let i=0;i<1800&&s.storyPose().stage==="lights";i++)s.tick(STEP,idle);assert.equal(s.storyPose().visible,false);
  assert.ok(s.time>start);
  assert.deepEqual(s.signals.filter(e=>e.kind==="story").map(e=>e.text),["SUV APPROACHING","SUV HORN!","SUV LIGHTS!"]);
- assert.equal(s.lives,3);
+ assert.equal(s.lives,5);
 });
 test("expiration below 20 goes directly to results, with no story stop",()=>{
  for(const count of [0,7,19]){
@@ -362,11 +362,11 @@ test("canopy overhangs never hit the rider; root and trunk contact costs a life"
  const pass=new Simulation();pass.start();pass.time=tree.at-STEP;pass.x=435;pass.invuln=0;
  pass.tick(STEP,idle);
  assert.ok(!pass.hit.has(tree.id));
- assert.equal(pass.lives,3);
+ assert.equal(pass.lives,5);
  const trunk=new Simulation();trunk.start();trunk.time=tree.at-STEP;trunk.x=tree.x;trunk.invuln=0;
  trunk.tick(STEP,idle);
  assert.ok(trunk.hit.has(tree.id));
- assert.equal(trunk.lives,2);
+ assert.equal(trunk.lives,4);
  const hazard=HOUSTON_ROUTE.hazards.find(h=>h.kind==="tree")!;
  const pass2=new Simulation();pass2.start();pass2.time=hazard.at-STEP;pass2.x=230;pass2.invuln=0;
  pass2.tick(STEP,idle);assert.ok(!pass2.hit.has(hazard.id));
@@ -378,9 +378,9 @@ test("canopy overhangs never hit the rider; root and trunk contact costs a life"
 test("streetlight base costs a life while the rider passes harmlessly below the arm",()=>{
  const lamp=EDGE_PROPS.find(p=>p.id==="prop-1-left")!;
  const under=new Simulation();under.start();under.time=lamp.at-STEP;under.x=lamp.x+21;under.invuln=0;
- under.tick(STEP,idle);assert.ok(!under.hit.has(lamp.id));assert.equal(under.lives,3);
+ under.tick(STEP,idle);assert.ok(!under.hit.has(lamp.id));assert.equal(under.lives,5);
  const crash=new Simulation();crash.start();crash.time=lamp.at-STEP;crash.x=lamp.x;crash.invuln=0;
- crash.tick(STEP,idle);assert.ok(crash.hit.has(lamp.id));assert.equal(crash.lives,2);
+ crash.tick(STEP,idle);assert.ok(crash.hit.has(lamp.id));assert.equal(crash.lives,4);
 });
 
 
@@ -412,7 +412,7 @@ test("wide roots beyond the old trunk radius cost a life for both roadside and r
    s.time=t.at-STEP;s.x=x;s.invuln=0;
    s.tick(STEP,idle);
    assert.ok(s.hit.has(t.id),t.id+" edition "+e+" x="+x);
-   assert.equal(s.lives,2);
+   assert.equal(s.lives,4);
    checked++;
   }
   assert.ok(checked>0);

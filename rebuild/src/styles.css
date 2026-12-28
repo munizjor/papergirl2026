@@ -722,3 +722,10 @@ body.edition-interstitial .shell {padding:0;gap:0;}
  position:absolute;width:1px;height:1px;min-width:0;max-width:1px;padding:0;margin:-1px;
  left:0;right:auto;bottom:0;overflow:hidden;clip-path:inset(50%);background:none;border:0;white-space:nowrap;
 }
+
+/* Compact five-heart HUD, while the repair confirmation is a single temporary
+   notice rather than a new persistent warning label. */
+#hud #lives{letter-spacing:-.12em;font-size:clamp(10px,2.6vw,17px)}
+@media(max-width:360px){#hud #lives{font-size:9px}}
+.repair-toast{position:absolute;z-index:15;top:12px;left:50%;transform:translateX(-50%);pointer-events:none;padding:8px 12px;border:2px solid #45c4e0;background:#0b2331;color:#ffe0aa;font-family:"Papergirl Arcade",ui-monospace,monospace;font-size:clamp(12px,3vw,18px);white-space:nowrap}
+.repair-toast[hidden]{display:none}

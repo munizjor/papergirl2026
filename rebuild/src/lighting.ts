@@ -1,3 +1,4 @@
+import {sceneryGroundDepth,sceneryOverlayDepth} from "./oaks.ts";
 /** One fixed, world-only 06:00 lighting configuration. */
 export const DAWN = {
  ambient:0xa6b5da,
@@ -37,4 +38,9 @@ export function dawnVehicleTint(weight:number){
  const t=Math.max(0,Math.min(.22,weight*.3)),a=DAWN.ambient,b=0xffdeb4;
  const channel=(shift:number)=>Math.round(((a>>shift)&255)*(1-t)+((b>>shift)&255)*t);
  return channel(16)<<16|channel(8)<<8|channel(0);
+}
+
+export function lampDepths(groundY:number){
+ const fixture=sceneryGroundDepth(groundY),overlay=sceneryOverlayDepth(groundY);
+ return {pool:.92,fixture,halo:fixture+.00001,bulb:fixture+.00002,overlay,overlayHalo:overlay+.00001,overlayBulb:overlay+.00002};
 }

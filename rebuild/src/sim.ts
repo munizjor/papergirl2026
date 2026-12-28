@@ -1,8 +1,10 @@
+import {NORMAL_LIVES} from "./run-config.ts";
+import {findRepairSpot,REPAIR_DELAY,REPAIR_MAX_DELAY,REPAIR_MAX_HEARTS} from "./repair-kit.ts";
 import { oakRootOverlapsRider } from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 import { TRAIN_STOP_LEAD, distinctTrainConsists, trainPoses, trainCleared, type FreightKind } from "./train.ts";
 import {LAMP_POLE_HIT_X,LAMP_POLE_HIT_Y} from "./lighting.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, PAPER_CAPACITY, REFILL_YIELD, STORY_MILESTONES, protectedRoad, type EditionHazard, type EditionHazardKind } from "./extended-route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, type RefillBundle, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, PAPER_CAPACITY, REFILL_YIELD, STORY_MILESTONES, protectedRoad, type EditionHazard, type EditionHazardKind } from "./extended-route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
@@ -25,7 +27,7 @@ export interface Input {
   forward?: boolean;
 }
 export type Signal = {
-  kind: "delivery" | "miss" | "crash" | "bundle" | "throw" | "jump" | "edition" | "story" | "rail";
+  kind: "delivery" | "miss" | "crash" | "bundle" | "repair" | "throw" | "jump" | "edition" | "story" | "rail";
   text: string;
   side?: "left" | "right";
   target?: string;
@@ -39,13 +41,16 @@ export class Simulation {
   speedFactor=1;
   x = 320;
   papers = STARTING_PAPERS;
-  lives = 3;
+  lives = NORMAL_LIVES;
   score = 0;
   delivered = new Set<string>();
   missed = new Set<string>();
   hit = new Set<string>();
   clearedCars = new Set<string>();
   collected = new Set<number>();
+  repairKit:RefillBundle|null=null;
+  repairUsed=false;
+  private repairElapsed:number|null=null;
   jump = 0;
   invuln = 0;
   reload = 0;
@@ -87,7 +92,7 @@ export class Simulation {
     const engine=this.trainPoses()[0];
     return {...pose,x:engine?.x??pose.x,y:engine?.y??pose.y,visible:!!engine,warning:!!this.railroadWarning};
   }
-  start(startingLives=3) {
+  start(startingLives=NORMAL_LIVES) {
     // Each attempt begins the same authored route. Rotate the existing surprise
     // obstacle between attempts, not between in-run editions.
     const previous=this.editionHazard.kind;this.attemptIndex++;
@@ -96,7 +101,7 @@ export class Simulation {
       for(let i=this.order.length-1;i>0;i--){const j=Math.max(0,Math.min(i,Math.floor(this.rng()*(i+1))));[this.order[i],this.order[j]]=[this.order[j],this.order[i]];}
       if(this.order[0]===previous)[this.order[0],this.order[1]]=[this.order[1],this.order[0]];
     }
-    this.edition=1;this.totalDelivered=0;this.elapsedReal=0;this.lives=startingLives===99?99:3;this.score=0;
+    this.edition=1;this.totalDelivered=0;this.elapsedReal=0;this.lives=startingLives===99?99:NORMAL_LIVES;this.score=0;
     this.resetRoute();
   }
   /** Coordinates remain in the shared scrolling game world; spawn and retire beyond the actual camera. */
@@ -214,7 +219,7 @@ export class Simulation {
     const count=this.delivered.size;
     if(this.storyFired.has(count))return;
     if(count>=STORY_MILESTONES.stop){
-      this.storyFired.add(STORY_MILESTONES.stop);this.terminalLatched=true;this.storyQueue=[];
+      this.storyFired.add(STORY_MILESTONES.stop);this.terminalLatched=true;this.repairElapsed=null;this.repairKit=null;this.storyQueue=[];
       this.beginStoryStop();return;
     }
     const cue=count===STORY_MILESTONES.pace?"pace":count===STORY_MILESTONES.horn?"horn":count===STORY_MILESTONES.lights?"lights":null;
@@ -235,6 +240,7 @@ export class Simulation {
     this.clearedCars.clear();
     this.animalX.clear();
     this.collected.clear();
+    this.repairKit=null;this.repairUsed=false;this.repairElapsed=null;
     this.jump = 0;
     this.invuln = 0;
     this.reload = 0;
@@ -246,6 +252,7 @@ export class Simulation {
     else if (this.mode === "paused") this.mode = "playing";
   }
   finish(reason: string) {
+    this.repairKit=null;this.repairElapsed=null;
     this.mode = "results";
     this.reason = reason;
   }
@@ -349,6 +356,7 @@ export class Simulation {
         this.x + ((input.right ? 1 : 0) - (input.left ? 1 : 0)) * (onCrossStreet ? 185 : isSidewalk(this.x) ? 150 : this.x<160 || this.x>480 ? 130 : 185) * dt,
       ),
     );
+    this.updateRepair(dt);
     if (input.jump && this.jump === 0) {
       this.jump = JUMP_DURATION;
       this.signals.push({ kind: "jump", text: "JUMP!" });
@@ -423,7 +431,7 @@ export class Simulation {
       const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
       if ((tall || altitude < 15) && this.invuln === 0&&!this.terminalLatched) {
         this.hit.add(h.id);
-        this.lives--;
+        this.lives--;this.armRepair();
         this.invuln = 1.6;
         this.signals.push({ kind: "crash", text: isAnimal(h) ? "STARTLED!  KEEP RIDING" : "BUMP!  KEEP RIDING" });
         if (this.lives <= 0) {
@@ -439,7 +447,7 @@ export class Simulation {
       if(this.jumpHeight()>=special.clearance){
         this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR!"});
       }else if(this.invuln===0&&!this.terminalLatched){
-        this.hit.add(id);this.lives--;this.invuln=1.6;
+        this.hit.add(id);this.lives--;this.armRepair();this.invuln=1.6;
         this.signals.push({kind:"crash",text:"WATCH OUT! "+special.name});
         if(this.lives<=0){this.finish("BIKE DOWN");return;}
       }
@@ -455,7 +463,7 @@ export class Simulation {
         Math.abs(this.y(p.at)-PLAYER_Y) < (p.kind==="streetlamp"?LAMP_POLE_HIT_Y:17)));
       if (building || prop) {
         this.hit.add((building ?? prop)!.id);
-        this.lives--;
+        this.lives--;this.armRepair();
         this.invuln=1.6;
         this.signals.push({kind:"crash",text:building?"WATCH THE BUILDING!":"WATCH THE YARD!"});
         // A hit rebounds toward the road; one collision cannot trap the rider.
@@ -477,6 +485,31 @@ export class Simulation {
     }
     if(this.time>=HOUSTON_ROUTE.duration&&!this.terminalLatched){this.finish("TIME EXPIRED");return;}
     if(this.mode==="playing")this.stepStory(dt);
+  }
+  private armRepair(){
+    if(!this.repairUsed&&this.repairElapsed===null&&this.lives>0&&this.lives<REPAIR_MAX_HEARTS&&!this.terminalLatched)this.repairElapsed=0;
+    if(this.lives<=0){this.repairElapsed=null;this.repairKit=null;}
+  }
+  private updateRepair(dt:number){
+    if(this.terminalLatched||this.lives<=0||this.lives>=REPAIR_MAX_HEARTS){
+      this.repairElapsed=null;this.repairKit=null;return;
+    }
+    if(this.repairKit){
+      const k=this.repairKit,y=refillBundleY(k,this.time);
+      if(isSidewalk(this.x)&&Math.abs(this.x-k.x)<=BUNDLE_PICKUP_HALF_WIDTH&&Math.abs(y-PLAYER_Y)<=BUNDLE_PICKUP_HALF_DEPTH){
+        this.lives=Math.min(REPAIR_MAX_HEARTS,this.lives+1);this.repairKit=null;
+        this.signals.push({kind:"repair",text:"BIKE REPAIRED +1"});
+      }else if(y>PLAYER_Y+BUNDLE_PICKUP_HALF_DEPTH+30)this.repairKit=null;
+    }
+    if(this.repairElapsed===null||this.repairUsed)return;
+    this.repairElapsed+=dt;
+    if(this.repairElapsed<5)return;
+    // Prefer seven seconds; if the projected seven-second position has no
+    // safe visible pocket, allow an earlier appearance in the requested window.
+    if(this.repairElapsed+1e-8<REPAIR_DELAY&&findRepairSpot(this.time+(REPAIR_DELAY-this.repairElapsed)*this.speedFactor,this.x,this.viewTop))return;
+    const spot=findRepairSpot(this.time,this.x,this.viewTop);
+    if(spot){this.repairKit=spot;this.repairUsed=true;this.repairElapsed=null;}
+    else if(this.repairElapsed>=REPAIR_MAX_DELAY)this.repairElapsed=null;
   }
   rating(){const n=this.delivered.size;return n>=DELIVERY_GOAL?"GOLD":n>=16?"SILVER":n>=12?"BRONZE":"TRY AGAIN";}
 }

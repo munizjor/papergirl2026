@@ -60,5 +60,8 @@ export function oakRootOverlapsRider(id:string,x:number,y:number,edition:number,
 // Sort houses and tree trunks by the same projected ground point. Lower
 // (closer) objects draw in front, while roots and shadows remain grounded.
 export function sceneryGroundDepth(y:number){
- return 2+Math.max(-.45,Math.min(.85,y/1000));
+ return 2+.8*Math.atan(y/500)/Math.PI;
 }
+
+// Road/sidewalk overhangs preserve the same ground-anchor ordering above traffic.
+export function sceneryOverlayDepth(y:number){return 8+(sceneryGroundDepth(y)-1.6)*.8;}

@@ -32,7 +32,7 @@
           <div id="delivery-group" aria-label="Delivered"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 13V5h13v8M2 9h13M5 5V2h8v3M4 13v2m9-2v2" /></svg><b id="delivered">00/20</b></div>
           <div id="papers-group" aria-label="Papers remaining"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M2 5h14v9H2zM2 8h14M8 5v9M5 5 3 2l4 1 1 2m0 0 2-3 4 1-4 2M11 11h3" /></svg><b id="papers">16</b></div>
           <div id="time-group" aria-label="Route time remaining"><svg viewBox="0 0 18 16" aria-hidden="true"><path d="M5 2h8l3 3v6l-3 3H5l-3-3V5zM9 4v4h4" /></svg><b id="time">2:30</b></div>
-          <div id="lives-group" aria-label="Bike health"><b id="lives">♥ ♥ ♥</b></div>
+          <div id="lives-group" aria-label="Bike health"><b id="lives">♥ ♥ ♥ ♥ ♥</b></div>
           <div id="score-group" aria-label="Points"><span>PTS</span><b id="score">0000</b></div>
           <button id="fullscreen" type="button" aria-label="Expand game" aria-pressed="false" title="Expand game">⛶</button>
           <button id="pause" type="button" aria-label="Pause game" disabled>Ⅱ</button>
@@ -42,6 +42,7 @@
           <div id="overlay" class="overlay">
             <div class="panel" id="panel"></div>
           </div>
+          <div id="repair-toast" class="repair-toast" aria-hidden="true" hidden>BIKE REPAIRED +1</div>
           <div id="notice" class="notice" role="status" aria-live="polite"></div>
           <div class="controls" id="control-panel" role="group" aria-label="Bike controls" inert>
             <div class="dpad" aria-label="Direction pad">
