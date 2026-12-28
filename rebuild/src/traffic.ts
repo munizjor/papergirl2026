@@ -25,8 +25,8 @@ function laneX(h: Hazard) {
 }
 
 /** Continuous road-relative path; coordinate and rotation are shared by rendering and collision. */
-export function trafficPose(h: Hazard, time: number): TrafficPose {
-  const k = time - h.at, bounds=trafficBounds(h);
+export function trafficPose(h: Hazard, time: number,motionTime=time): TrafficPose {
+  const k = motionTime - h.at, bounds=trafficBounds(h);
   const junction = PLAYER_LINE + (time - (h.intersectionAt ?? h.at)) * SCROLL_SPEED;
   const entrySide = h.fromSide === "right" ? 1 : -1;
   const incomingAngle = entrySide === 1 ? -90 : 90;
@@ -53,7 +53,7 @@ export function trafficPose(h: Hazard, time: number): TrafficPose {
     }
     return {x,y:junction+verticalSign*(TURN_RADIUS+k*(same?45:64)),angle:exitAngle,...bounds};
   }
-  return {x:laneX(h), y:PLAYER_LINE+k*(same?45:154), angle:same?0:180,...bounds};
+  return {x:laneX(h), y:PLAYER_LINE+(time-h.at)*SCROLL_SPEED+k*(same?-45:64), angle:same?0:180,...bounds};
 }
 
 // Rotate the rare sighting among three existing traffic paths. When DeLorean is the

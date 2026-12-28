@@ -1,3 +1,4 @@
+import {RecoveryTraffic,FALL_SECONDS,DOWN_SECONDS,GETUP_SECONDS,RECOVERY_GRACE,type RecoveryPhase,type TrackEntry} from "./recovery-traffic.ts";
 import {NORMAL_LIVES} from "./run-config.ts";
 import {findRepairSpot,REPAIR_DELAY,REPAIR_MAX_DELAY,REPAIR_MAX_HEARTS} from "./repair-kit.ts";
 import { oakRootOverlapsRider } from "./oaks.ts";
@@ -49,6 +50,12 @@ export class Simulation {
   clearedCars = new Set<string>();
   collected = new Set<number>();
   repairKit:RefillBundle|null=null;
+  recoveryPhase:RecoveryPhase|null=null;
+  private recoveryPhaseElapsed=0;
+  recoveryClock=0;
+  droppedPapers:{at:number;x:number;born:number}[]=[];
+  private recoveryTraffic=new RecoveryTraffic();
+  get clockTime(){return this.time+this.recoveryClock;}
   repairUsed=false;
   private repairElapsed:number|null=null;
   jump = 0;
@@ -86,11 +93,37 @@ export class Simulation {
   get railroadWarning(){return this.activeRail??RAILROAD_CROSSINGS.find(h=>!this.railCleared.has(h.at)&&this.time>=h.warningAt&&this.time<=h.at);}
   get completedCrossings(){return this.railCleared.size;}
   trainPoses(){return this.railWaiting&&this.activeRail?trainPoses(this.railCars,this.railElapsed,railroadCrossingY(this.activeRail,this.time)):[];}
+  trafficCarPose(h:Hazard,time=this.time){
+    const motion=time+this.recoveryClock;
+    return this.recoveryTraffic.shifted(h.id,trafficPose(h,time,this.recoveryTraffic.phase(h.id,motion)));
+  }
+  private specialRaw(time=this.time,motion=time+this.recoveryClock){
+    const h=this.editionHazard,phase=this.recoveryTraffic.phase("edition-hazard",motion);
+    const p=editionHazardPose(h,phase);
+    return {...p,y:p.y-(phase-time)*ROAD_SPEED};
+  }
   editionPose(){
-    const h=this.editionHazard,pose=editionHazardPose(h,this.time);
-    if(h.kind!=="train")return pose;
+    const h=this.editionHazard,pose=h.kind==="train"?editionHazardPose(h,this.time):this.specialRaw();
+    if(h.kind!=="train"){
+      const p=this.recoveryTraffic.shifted("edition-hazard",{...pose,angle:pose.angle*180/Math.PI});
+      return {...pose,x:p.x,angle:p.angle*Math.PI/180};
+    }
     const engine=this.trainPoses()[0];
     return {...pose,x:engine?.x??pose.x,y:engine?.y??pose.y,visible:!!engine,warning:!!this.railroadWarning};
+  }
+  private moveTraffic(dt:number,blocked:number|null){
+    // No allocation or geometry changes on the untouched clean route.
+    if(!this.recoveryClock&&blocked===null)return;
+    const entries:TrackEntry[]=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car").map(h=>({
+      id:h.id,canSteer:!h.movement,pose:(phase)=>trafficPose(h,this.time,phase)
+    }));
+    const h=this.editionHazard;
+    if(h.kind!=="train"&&this.specialRaw().visible&&!["ufo","birds","plane","helicopter","balloon"].includes(h.kind)){
+      entries.push({id:"edition-hazard",canSteer:true,pose:(phase)=>{
+        const p=editionHazardPose(h,phase);return {...p,y:p.y-(phase-this.time)*ROAD_SPEED,angle:p.angle*180/Math.PI,halfWidth:h.halfWidth,halfDepth:h.halfDepth};
+      }});
+    }
+    this.recoveryTraffic.step(entries,this.clockTime,dt,blocked);
   }
   start(startingLives=NORMAL_LIVES) {
     // Each attempt begins the same authored route. Rotate the existing surprise
@@ -122,7 +155,7 @@ export class Simulation {
     for(let pass=0;pass<4;pass++){
       for(const h of HOUSTON_ROUTE.hazards){
         if(h.kind!=="car")continue;
-        const p=trafficPose(h,this.time),{hw,hd}=storyTrafficClearance(p);
+        const p=this.trafficCarPose(h),{hw,hd}=storyTrafficClearance(p);
         if(Math.abs(p.x-320)<hw&&Math.abs(p.y-y)<hd+15)y=p.y+hd+15;
       }
       const h=this.editionHazard,p=this.editionPose();
@@ -131,7 +164,7 @@ export class Simulation {
     return {stage,x:320,y,velocity:0};
   }
   private beginWarning(){
-    if(this.terminalLatched||protectedRoad(this.time)||this.railWaiting||this.warning)return;
+    if(this.terminalLatched||protectedRoad(this.time)||this.railWaiting||this.warning||this.recoveryPhase)return;
     const stage=this.storyQueue.shift();
     this.warning=stage?this.spawnStoryVehicle(stage):null;this.warningPhase="approach";this.warningHold=0;
     if(stage)this.signals.push({kind:"story",text:stage==="horn"?"SUV HORN!":stage==="lights"?"SUV LIGHTS!":"SUV APPROACHING"});
@@ -156,9 +189,13 @@ export class Simulation {
     const options=[desired,speed,speed*.5,0,90,160,220,-maxSpeed,-maxSpeed*.5];
     const clearance=(y:number,t:number)=>{
       let min=Infinity;
+      if(this.recoveryPhase){
+        const blockedX=this.x-11,blockedY=PLAYER_Y-11;
+        min=Math.min(min,Math.max(Math.abs(v.x-blockedX)-35-SUV_WIDTH/2,Math.abs(y-blockedY)-24-SUV_LENGTH/2));
+      }
       for(const h of HOUSTON_ROUTE.hazards){
         if(h.kind!=="car")continue;
-        const p=trafficPose(h,t),{hw,hd}=storyTrafficClearance(p);
+        const p=this.trafficCarPose(h,t),{hw,hd}=storyTrafficClearance(p);
         min=Math.min(min,Math.max(Math.abs(p.x-v.x)-hw,Math.abs(p.y-y)-hd));
       }
       const special=this.editionHazard,sp=editionHazardPose(special,t);
@@ -241,6 +278,7 @@ export class Simulation {
     this.animalX.clear();
     this.collected.clear();
     this.repairKit=null;this.repairUsed=false;this.repairElapsed=null;
+    this.recoveryPhase=null;this.recoveryPhaseElapsed=0;this.recoveryClock=0;this.droppedPapers=[];this.recoveryTraffic.reset();
     this.jump = 0;
     this.invuln = 0;
     this.reload = 0;
@@ -252,7 +290,7 @@ export class Simulation {
     else if (this.mode === "paused") this.mode = "playing";
   }
   finish(reason: string) {
-    this.repairKit=null;this.repairElapsed=null;
+    this.repairKit=null;this.repairElapsed=null;this.recoveryPhase=null;
     this.mode = "results";
     this.reason = reason;
   }
@@ -279,10 +317,10 @@ export class Simulation {
     return h.x ?? [WALK_LEFT, 245, 320, 395, WALK_RIGHT][h.lane];
   }
   hazardX(h: Hazard) {
-    return h.kind === "car" ? trafficPose(h,this.time).x : this.animalX.get(h.id) ?? this.hazardBaseX(h);
+    return h.kind === "car" ? this.trafficCarPose(h).x : this.animalX.get(h.id) ?? this.hazardBaseX(h);
   }
   hazardY(h: Hazard) {
-    if (h.kind === "car") return trafficPose(h,this.time).y;
+    if (h.kind === "car") return this.trafficCarPose(h).y;
     const speed = ROAD_SPEED;
     if (isAnimal(h)) {
       const k = this.time - h.at;
@@ -322,6 +360,7 @@ export class Simulation {
     }
   }
   private stepTick(dt: number, input: Input) {
+    if(this.recoveryPhase){this.stepRecovery(dt);return;}
     if(this.railWaiting){
       this.elapsedReal+=dt;this.railElapsed+=dt;
       if(trainCleared(this.railCars,this.railElapsed)){
@@ -345,6 +384,7 @@ export class Simulation {
       return;
     }
     this.time=nextTime;
+    this.moveTraffic(dt,null);
     this.invuln = Math.max(0, this.invuln - dt);
     this.reload = Math.max(0, this.reload - dt);
     this.jump = Math.max(0, this.jump - dt);
@@ -415,7 +455,7 @@ export class Simulation {
         this.animalX.set(h.id, x + Math.max(-step, Math.min(step, goal - x)));
       }
       if (this.hit.has(h.id)||this.clearedCars.has(h.id)) continue;
-      const overlaps=h.kind === "car" ? carOverlapsRider(trafficPose(h,this.time),this.x) :
+      const overlaps=h.kind === "car" ? carOverlapsRider(this.trafficCarPose(h),this.x) :
          h.kind==="tree" ? oakRootOverlapsRider(h.id,this.hazardX(h),this.hazardY(h),this.edition,this.x,PLAYER_Y) :
          (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < 15) &&
          Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19);
@@ -431,13 +471,7 @@ export class Simulation {
       const tall = h.kind === "car" || h.kind === "tree" || h.kind === "mailbox";
       if ((tall || altitude < 15) && this.invuln === 0&&!this.terminalLatched) {
         this.hit.add(h.id);
-        this.lives--;this.armRepair();
-        this.invuln = 1.6;
-        this.signals.push({ kind: "crash", text: isAnimal(h) ? "STARTLED!  KEEP RIDING" : "BUMP!  KEEP RIDING" });
-        if (this.lives <= 0) {
-          this.finish("BIKE DOWN");
-          return;
-        }
+        this.beginRecovery(isAnimal(h)?"STARTLED":"BUMP");return;
       }
     }
     const special=this.editionHazard, pose=this.editionPose(), id="edition-hazard";
@@ -447,9 +481,7 @@ export class Simulation {
       if(this.jumpHeight()>=special.clearance){
         this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR!"});
       }else if(this.invuln===0&&!this.terminalLatched){
-        this.hit.add(id);this.lives--;this.armRepair();this.invuln=1.6;
-        this.signals.push({kind:"crash",text:"WATCH OUT! "+special.name});
-        if(this.lives<=0){this.finish("BIKE DOWN");return;}
+        this.hit.add(id);this.beginRecovery("WATCH OUT "+special.name);return;
       }
     }
     // Buildings/props are static world geometry, shared with the renderer.
@@ -463,13 +495,7 @@ export class Simulation {
         Math.abs(this.y(p.at)-PLAYER_Y) < (p.kind==="streetlamp"?LAMP_POLE_HIT_Y:17)));
       if (building || prop) {
         this.hit.add((building ?? prop)!.id);
-        this.lives--;this.armRepair();
-        this.invuln=1.6;
-        this.signals.push({kind:"crash",text:building?"WATCH THE BUILDING!":"WATCH THE YARD!"});
-        // A hit rebounds toward the road; one collision cannot trap the rider.
-        const towardsRoad = this.x<320?1:-1;
-        this.x=Math.max(MIN_X,Math.min(MAX_X,this.x+towardsRoad*25));
-        if(this.lives<=0) { this.finish("BIKE DOWN"); return; }
+        this.beginRecovery(building?"WATCH THE BUILDING":"WATCH THE YARD");return;
       }
     }
     // The visible folded stack and its collect zone share the exact same
@@ -483,20 +509,46 @@ export class Simulation {
         this.signals.push({ kind:"bundle", text:"+3 PAPERS" });
       }
     }
-    if(this.time>=HOUSTON_ROUTE.duration&&!this.terminalLatched){this.finish("TIME EXPIRED");return;}
+    if(this.clockTime>=HOUSTON_ROUTE.duration&&!this.terminalLatched){this.finish("TIME EXPIRED");return;}
     if(this.mode==="playing")this.stepStory(dt);
+  }
+  private beginRecovery(text:string){
+    this.lives--;this.armRepair();this.recoveryPhase="fall";this.recoveryPhaseElapsed=0;
+    this.jump=0;this.speedFactor=0;this.invuln=FALL_SECONDS+DOWN_SECONDS+GETUP_SECONDS+RECOVERY_GRACE;
+    if(this.papers>0){this.papers--;this.droppedPapers.push({at:this.time,x:this.x,born:this.elapsedReal});}
+    this.signals.push({kind:"crash",text});
+  }
+  private stepRecovery(dt:number){
+    this.elapsedReal+=dt;this.recoveryClock+=dt;this.speedFactor=0;this.jump=0;
+    this.moveTraffic(dt,this.x);
+    // Scripted warning vehicles also move when safe and yield to the downed
+    // bike. Animals (if enabled) retreat instead of pursuing a fallen rider.
+    if(this.warning)this.stepStory(dt);
+    for(const h of HOUSTON_ROUTE.hazards.filter(isAnimal)){const home=this.hazardBaseX(h),x=this.hazardX(h);this.animalX.set(h.id,x+Math.max(-70*dt,Math.min(70*dt,home-x)));}
+    this.updateRepair(dt,false);
+    this.recoveryPhaseElapsed+=dt;
+    const duration=this.recoveryPhase==="fall"?FALL_SECONDS:this.recoveryPhase==="down"?DOWN_SECONDS:GETUP_SECONDS;
+    if(this.recoveryPhaseElapsed+1e-9<duration)return;
+    this.recoveryPhaseElapsed=0;
+    if(this.recoveryPhase==="fall"){this.recoveryPhase="down";return;}
+    if(this.recoveryPhase==="down"){
+      if(this.lives<=0){this.finish("BIKE DOWN");return;}
+      this.recoveryPhase="getup";return;
+    }
+    this.recoveryPhase=null;this.speedFactor=1;this.invuln=RECOVERY_GRACE;
+    if(this.clockTime>=HOUSTON_ROUTE.duration){this.finish("TIME EXPIRED");return;}
   }
   private armRepair(){
     if(!this.repairUsed&&this.repairElapsed===null&&this.lives>0&&this.lives<REPAIR_MAX_HEARTS&&!this.terminalLatched)this.repairElapsed=0;
     if(this.lives<=0){this.repairElapsed=null;this.repairKit=null;}
   }
-  private updateRepair(dt:number){
+  private updateRepair(dt:number,allowCollect=true){
     if(this.terminalLatched||this.lives<=0||this.lives>=REPAIR_MAX_HEARTS){
       this.repairElapsed=null;this.repairKit=null;return;
     }
     if(this.repairKit){
       const k=this.repairKit,y=refillBundleY(k,this.time);
-      if(isSidewalk(this.x)&&Math.abs(this.x-k.x)<=BUNDLE_PICKUP_HALF_WIDTH&&Math.abs(y-PLAYER_Y)<=BUNDLE_PICKUP_HALF_DEPTH){
+      if(allowCollect&&isSidewalk(this.x)&&Math.abs(this.x-k.x)<=BUNDLE_PICKUP_HALF_WIDTH&&Math.abs(y-PLAYER_Y)<=BUNDLE_PICKUP_HALF_DEPTH){
         this.lives=Math.min(REPAIR_MAX_HEARTS,this.lives+1);this.repairKit=null;
         this.signals.push({kind:"repair",text:"BIKE REPAIRED +1"});
       }else if(y>PLAYER_Y+BUNDLE_PICKUP_HALF_DEPTH+30)this.repairKit=null;

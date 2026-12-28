@@ -89,7 +89,7 @@ try {
   best = Number(localStorage.getItem(config.bestScoreKey) || 0) || 0;
 } catch {}
 const controls = new ControlState();
-bindControlButtons(document, controls, () => sim.mode === "playing");
+bindControlButtons(document, controls, () => sim.mode === "playing"&&!sim.recoveryPhase);
 function clearInput() { controls.clear(); }
 function text(id: string, value: string) {
   const el = get(id);
@@ -100,7 +100,7 @@ function hud() {
  const delivered=title?0:sim.delivered.size;
  const goal=DELIVERY_GOAL;
  const papers=title?STARTING_PAPERS:sim.papers;
- const secs=title?HOUSTON_ROUTE.duration:Math.max(0,Math.ceil(HOUSTON_ROUTE.duration-sim.time));
+ const secs=title?HOUSTON_ROUTE.duration:Math.max(0,Math.ceil(HOUSTON_ROUTE.duration-sim.clockTime));
  const lives=title?config.startingLives:sim.lives;
  const score=title?0:sim.score;
  text("delivered",String(delivered).padStart(2,"0")+"/"+goal);
@@ -108,7 +108,7 @@ function hud() {
  text("lives",formatLives(lives).replace(/ /g,""));text("score",String(score).padStart(4,"0"));
  const labels:Record<string,string>={"delivery-group":`Delivered ${delivered} of ${goal}`,"papers-group":`${papers} papers remaining`,"time-group":`${secs} seconds remaining`,"lives-group":`${lives} bike lives remaining`,"score-group":`${score} points`};
  for(const [id,label] of Object.entries(labels)){const el=get(id);if(el.getAttribute("aria-label")!==label)el.setAttribute("aria-label",label);}
- controlPanel.inert=sim.mode!=="playing"||sim.railWaiting;
+ controlPanel.inert=sim.mode!=="playing"||sim.railWaiting||!!sim.recoveryPhase;
  pause.disabled=sim.mode!=="playing"&&sim.mode!=="paused";
  pause.textContent=sim.mode==="paused"?"▶":"Ⅱ";
  pause.setAttribute("aria-label",sim.mode==="paused"?"Resume game":"Pause game");
@@ -374,6 +374,7 @@ class RouteScene extends Phaser.Scene {
   private repairToastUntil=0;
   private bundles: Phaser.GameObjects.Image[] = [];
   private paper!: Phaser.GameObjects.Image;
+  private fallenPapers:Phaser.GameObjects.Image[]=[];
   private toss = 0;
   private tossSide = "left";
   private tossX = 320;
@@ -421,6 +422,8 @@ class RouteScene extends Phaser.Scene {
     this.load.spritesheet("houston-oaks",base+"houston-oaks.png",{frameWidth:OAK_FRAME_WIDTH,frameHeight:OAK_FRAME_HEIGHT});
     this.load.spritesheet("houston-buildings",base+"houston-buildings.png",{frameWidth:BUILDING_FRAME_WIDTH,frameHeight:BUILDING_FRAME_HEIGHT});
     this.load.image("tito-rider-wait",artBase+"tito-rider-wait.png");
+    for(const phase of ["fall","down","getup"])this.load.image("tito-rider-"+phase,artBase+"tito-rider-"+phase+".png");
+    this.load.image("tito-dropped-paper",artBase+"tito-dropped-paper.png");
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -593,6 +596,7 @@ class RouteScene extends Phaser.Scene {
           this.tossDest = target?.setback ? (target.side === "left" ? 153 : 487) : (this.tossSide === "left" ? 201 : 439);
         } else if (e.kind !== "edition") {
           notice.textContent = e.text;
+          if(e.kind==="crash"){clearInput();this.toss=0;}
           if(e.kind==="repair")this.repairToastUntil=sim.elapsedReal+1.8;
           this.noticeUntil = sim.time + 1.5;
           if (
@@ -782,7 +786,7 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i,h] of HOUSTON_ROUTE.hazards.entries()) {
       const a = this.hazards.get(h.id)!;
-      const pose=h.kind==="car"?trafficPose(h,t):null;
+      const pose=h.kind==="car"?sim.trafficCarPose(h,t):null;
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
         visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + (h.kind==="tree"?140:80);
       a.sprite.setVisible(visible).setPosition(x, y);
@@ -873,8 +877,18 @@ class RouteScene extends Phaser.Scene {
     this.player
       .setX(Math.round(sim.x))
       .setY(Math.round(PLAYER_Y - altitude))
-      .setTexture(waiting?"tito-rider-wait":"tito-rider" + ((controls.active("left") ? 3 : controls.active("right") ? 6 : 0) + (Math.floor(t * 10) % 3)))
-      .setAlpha(sim.invuln > 0 && Math.floor(t * 12) % 2 === 0 ? 0.45 : 1);
+      .setTexture(sim.recoveryPhase?"tito-rider-"+sim.recoveryPhase:waiting?"tito-rider-wait":"tito-rider" + ((controls.active("left") ? 3 : controls.active("right") ? 6 : 0) + (Math.floor(t * 10) % 3)))
+      .setAlpha(!sim.recoveryPhase&&sim.invuln > 0 && Math.floor(t * 12) % 2 === 0 ? 0.45 : 1);
+    // One independent world-anchored prop per actual paper loss; the three
+    // rider frames have no baked-in paper. It falls once, then remains in place.
+    while(this.fallenPapers.length>sim.droppedPapers.length)this.fallenPapers.pop()?.destroy();
+    while(this.fallenPapers.length<sim.droppedPapers.length)this.fallenPapers.push(this.add.image(0,0,"tito-dropped-paper").setDepth(4.4));
+    for(const [i,p] of sim.droppedPapers.entries()){
+      const age=Math.min(1,Math.max(0,(sim.elapsedReal-p.born)/.32));
+      const x=p.x+8+age*20,y=sim.y(p.at)-22*(1-age)+age*5;
+      this.fallenPapers[i].setPosition(Math.round(x),Math.round(y)).setAngle(age*28)
+        .setVisible(sim.mode!=="title"&&y>viewTop-12&&y<viewBottom+12);
+    }
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
       this.toss = Math.max(0, this.toss - dtMs / 1000);

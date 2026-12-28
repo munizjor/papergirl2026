@@ -245,7 +245,7 @@ test("each surprise has advance warning; non-train hazards can collide and can b
  }
 });
 test("zero lives ends run rather than starting next edition",()=>{
- const s=new Simulation();s.start();s.lives=1;s.time=HOUSTON_ROUTE.hazards[0].at-STEP;s.x=s.hazardBaseX(HOUSTON_ROUTE.hazards[0]);s.tick(STEP,idle);assert.equal(s.mode,"results");assert.equal(s.lives,0);assert.equal(s.edition,1);
+ const s=new Simulation();s.start();s.lives=1;s.time=HOUSTON_ROUTE.hazards[0].at-STEP;s.x=s.hazardBaseX(HOUSTON_ROUTE.hazards[0]);s.tick(STEP,idle);assert.equal(s.mode,"playing");s.tick(2.3,idle);assert.equal(s.mode,"results");assert.equal(s.lives,0);assert.equal(s.edition,1);
 });
 
 test("the twentieth delivery at the final opportunity still completes the narrative",()=>{
@@ -295,7 +295,7 @@ test("expiration below 20 goes directly to results, with no story stop",()=>{
 });
 
 test("losing the final life before the first route ends still ends the run",()=>{
- const s=new Simulation();s.start();s.time=HOUSTON_ROUTE.hazards[0].at-STEP;s.x=s.hazardBaseX(HOUSTON_ROUTE.hazards[0]);s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"results");
+ const s=new Simulation();s.start();s.time=HOUSTON_ROUTE.hazards[0].at-STEP;s.x=s.hazardBaseX(HOUSTON_ROUTE.hazards[0]);s.lives=1;s.tick(STEP,idle);assert.equal(s.mode,"playing");s.tick(2.3,idle);assert.equal(s.mode,"results");
 });
 
 test("final encounter keeps steering and clock active until two SUVs reach the stop formation",()=>{

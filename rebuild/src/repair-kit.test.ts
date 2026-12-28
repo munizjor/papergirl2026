@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {Simulation, STEP, isSidewalk} from "./sim.ts";
-import {HOUSTON_ROUTE,protectedRoad,type RefillBundle} from "./extended-route.ts";
+import {HOUSTON_ROUTE,EDGE_PROPS,protectedRoad,type RefillBundle} from "./extended-route.ts";
 function getKit(s:Simulation):RefillBundle|null{return s.repairKit;}
 const idle={left:false,right:false,throw:false,jump:false};
 function bump(s:Simulation,i=0){
@@ -9,6 +9,7 @@ function bump(s:Simulation,i=0){
  s.time=h.at-STEP;s.x=s.hazardBaseX(h);s.invuln=0;s.tick(STEP,idle);
  s.x=320;s.invuln=100;
 }
+function bumpProp(s:Simulation,index=0){const p=EDGE_PROPS.filter(x=>x.solid&&x.kind!=="tree")[index];s.time=p.at-STEP;s.x=p.x;s.invuln=0;s.tick(STEP,idle);s.x=320;s.invuln=100;}
 function tick(s:Simulation,seconds:number){for(let i=0;i<Math.round(seconds/STEP);i++)s.tick(STEP,idle);}
 test("clean ride never produces a repair kit",()=>{
  const s=new Simulation(()=>.42);s.start();s.invuln=100;tick(s,20);
@@ -22,11 +23,11 @@ test("first actual surviving hit arms a 7-second active timer; pause freezes it"
  assert.ok(kit.at>s.time+1);assert.ok(!protectedRoad(kit.at));
 });
 test("two confirmed hits do not reset the original timer or create another kit",()=>{
- const s=new Simulation(()=>.42);s.start();bump(s);tick(s,2);bump(s,1);
- assert.equal(s.lives,3);tick(s,4.9);assert.equal(s.repairKit,null);tick(s,.2);
+ const s=new Simulation(()=>.42);s.start();bump(s);tick(s,4);bumpProp(s,1);
+ assert.equal(s.lives,3);tick(s,2.9);assert.equal(s.repairKit,null);tick(s,.2);
  const kit=getKit(s);assert.ok(kit);assert.equal(s.repairUsed,true);
  s.time=kit.at+2;s.x=320;s.tick(STEP,idle);assert.equal(s.repairKit,null);
- s.lives=4;bump(s,4);tick(s,12);assert.equal(s.repairKit,null);assert.equal(s.repairUsed,true);
+ s.lives=4;bumpProp(s,4);tick(s,12);assert.equal(s.repairKit,null);assert.equal(s.repairUsed,true);
 });
 test("street pass cannot collect; sidewalk overlap repairs exactly one normal heart",()=>{
  const s=new Simulation(()=>.42);s.start();bump(s);tick(s,7.1);
@@ -38,8 +39,8 @@ test("street pass cannot collect; sidewalk overlap repairs exactly one normal he
  s.start();assert.equal(s.repairUsed,false);assert.equal(s.repairKit,null);
 });
 test("fatal hit, route end, and full health cancel pending repair",()=>{
- const s=new Simulation(()=>.42);s.start();bump(s);s.lives=1;bump(s,1);assert.equal(s.mode,"results");assert.equal(s.repairKit,null);
- s.start();bump(s);s.time=149.99;s.tick(STEP,idle);assert.equal(s.mode,"results");assert.equal(s.repairKit,null);
+ const s=new Simulation(()=>.42);s.start();s.lives=1;bump(s);tick(s,2.3);assert.equal(s.mode,"results");assert.equal(s.repairKit,null);
+ s.start();bump(s);s.time=149.99;tick(s,2.7);assert.equal(s.mode,"results");assert.equal(s.repairKit,null);
  s.start();bump(s);s.lives=5;tick(s,8);assert.equal(s.repairKit,null);
 });
 test("all ordinary car hit positions before the late finish can find a clear visible kit within 5–10 active seconds",()=>{
