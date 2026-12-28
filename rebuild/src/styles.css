@@ -625,3 +625,57 @@ body.edition-interstitial .shell {padding:0;gap:0;}
  .opening-title .press-start {font-size:clamp(11px,min(4vw,1.85dvh),18px);}
  .opening-title .menu-sound {font-size:clamp(10px,min(3.5vw,1.6dvh),15px);}
 }
+
+/* HUD-matching 16-bit control surfaces. The stepped artwork is painted inside
+   full rectangular hit targets; press feedback never moves or resizes them. */
+.stage {--dpad-unit:44px;--action-size:50px;--pad-height:108px;}
+.controls {padding:0 max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));}
+.dpad {grid-template-rows:repeat(2,var(--dpad-unit));filter:none;}
+.dpad-tail,.dpad-hub i {display:none;}
+.dpad-hub {background:var(--hud-navy);border:1px solid #04c5ed;box-shadow:none;border-radius:0;}
+.dpad button,.action-button {
+ --control-border:#00c6f3;--control-fill:#082134;
+ --step-shape:polygon(6px 0,calc(100% - 6px) 0,calc(100% - 6px) 2px,calc(100% - 3px) 2px,calc(100% - 3px) 5px,100% 5px,100% calc(100% - 5px),calc(100% - 3px) calc(100% - 5px),calc(100% - 3px) calc(100% - 2px),calc(100% - 6px) calc(100% - 2px),calc(100% - 6px) 100%,6px 100%,6px calc(100% - 2px),3px calc(100% - 2px),3px calc(100% - 5px),0 calc(100% - 5px),0 5px,3px 5px,3px 2px,6px 2px);
+ position:relative;isolation:isolate;background:transparent;border:0;border-radius:0;box-shadow:none;color:var(--opening-cream);text-shadow:none;transform:none;
+ display:flex;align-items:center;justify-content:center;flex-direction:column;gap:3px;
+ font-family:"Papergirl Arcade",ui-monospace,monospace;font-weight:400;line-height:1;padding:0;
+}
+.dpad button::before,.action-button::before,.dpad button::after,.action-button::after {
+ content:"";position:absolute;inset:0;clip-path:var(--step-shape);pointer-events:none;z-index:-2;background:var(--control-border);
+}
+.dpad button::after,.action-button::after {inset:2px;background:var(--control-fill);z-index:-1;}
+.dpad-up {--step-shape:polygon(6px 0,calc(100% - 6px) 0,calc(100% - 6px) 2px,calc(100% - 3px) 2px,calc(100% - 3px) 5px,100% 5px,100% 100%,0 100%,0 5px,3px 5px,3px 2px,6px 2px)!important;}
+.dpad-left {--step-shape:polygon(6px 0,100% 0,100% 100%,6px 100%,6px calc(100% - 2px),3px calc(100% - 2px),3px calc(100% - 5px),0 calc(100% - 5px),0 5px,3px 5px,3px 2px,6px 2px)!important;}
+.dpad-right {--step-shape:polygon(0 0,calc(100% - 6px) 0,calc(100% - 6px) 2px,calc(100% - 3px) 2px,calc(100% - 3px) 5px,100% 5px,100% calc(100% - 5px),calc(100% - 3px) calc(100% - 5px),calc(100% - 3px) calc(100% - 2px),calc(100% - 6px) calc(100% - 2px),calc(100% - 6px) 100%,0 100%)!important;}
+.dpad-up::after {inset:2px 2px 0;}
+.dpad-left::after {inset:2px 0 2px 2px;}
+.dpad-right::after {inset:2px 2px 2px 0;}
+.dpad button span {font-size:0;width:14px;height:14px;background:currentColor;display:block;}
+.dpad-up span {clip-path:polygon(50% 0,100% 100%,0 100%);}
+.dpad-left span {clip-path:polygon(0 50%,100% 0,100% 100%);}
+.dpad-right span {clip-path:polygon(0 0,100% 50%,0 100%);}
+.dpad button small,.action-button small {font-family:"Papergirl Arcade",ui-monospace,monospace;font-size:10px;font-weight:400;letter-spacing:0;color:var(--opening-cream);}
+.action-pad {gap:8px;padding-bottom:0;filter:none;}
+.action-button {font-size:25px;width:var(--action-size);height:var(--action-size);min-width:44px;min-height:44px;}
+.button-b span {color:var(--opening-cream);}
+.button-a {margin-bottom:12px;}
+.button-a span {color:var(--opening-yellow);}
+.controls .dpad button.active,.controls .action-button.active {
+ --control-border:#fff4d1;--control-fill:#15546c;background:transparent;color:var(--opening-cream);box-shadow:none;text-shadow:none;transform:none;
+}
+.controls .button-a.active {--control-border:#f8d858;}
+.controls button:focus-visible {outline:2px solid var(--opening-yellow);outline-offset:2px;}
+.controls[inert] {visibility:hidden;}
+@media(pointer:coarse) {
+ .stage {--dpad-unit:52px;--action-size:56px;}
+ .dpad button small,.action-button small {font-size:11px;}
+ .action-button {font-size:29px;}
+}
+@media(max-width:360px) and (pointer:coarse){
+ .stage {--dpad-unit:48px;--action-size:52px;}
+ .controls {padding:0 max(7px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(7px,env(safe-area-inset-left));}
+ .action-pad {gap:8px;}
+}
+@media(orientation:landscape) and (max-height:500px) and (pointer:coarse){
+ .stage {--dpad-unit:48px;--action-size:52px;}
+}

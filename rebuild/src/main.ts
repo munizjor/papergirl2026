@@ -975,7 +975,12 @@ function adaptViewport() {
   const padHeight=Math.max(pad.height,action.height,rect.bottom-pad.top,rect.bottom-action.top);
   const padExtent=Math.max(pad.right-rect.left,rect.right-action.left);
   if(sim.mode==="title"||sim.mode==="edition")return;
-  const layout=gameplayCameraLayout(rect.width,rect.height,padHeight,padExtent,coarsePointer.matches);
+  // Retain the original standard-camera clearance after compacting the control art.
+  // The portrait-only camera still uses the actual current touch targets.
+  const isPortrait=coarsePointer.matches&&rect.width<=600&&rect.width<rect.height;
+  const shortLandscape=matchMedia("(orientation:landscape) and (max-height:500px)").matches;
+  const oldUnit=innerWidth<=360||shortLandscape?44:46, oldBottom=innerWidth<=360?8:12, oldSide=innerWidth<=360?7:12;
+  const layout=gameplayCameraLayout(rect.width,rect.height,isPortrait?padHeight:Math.max(padHeight,oldUnit*2.55+oldBottom),isPortrait?padExtent:Math.max(padExtent,oldUnit*3+oldSide),coarsePointer.matches);
   if(layout.portrait!==portraitCamera)cameraLeft=layout.portrait?portraitScrollLeft(layout.width,sim.x):0;
   portraitCamera=layout.portrait;cameraBottom=layout.bottom;
   document.querySelector<HTMLElement>(".stage")!.style.setProperty("--pad-height",`${Math.ceil(padHeight)}px`);
