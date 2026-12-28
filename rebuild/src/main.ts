@@ -1,3 +1,4 @@
+import {chooseBubbleBox,type Rect} from "./beni.ts";
 import {REPAIR_COLORS} from "./repair-kit.ts";
 import Phaser from "phaser";
 import "./styles.css";
@@ -348,6 +349,48 @@ class RouteScene extends Phaser.Scene {
   }
   private scenery: { sprite: Phaser.GameObjects.Image; at: number; building: Building; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
   private buildingEdition = 0;
+  private drawBeni(viewTop:number,viewBottom:number,viewWidth:number,altitude:number){
+    const p=sim.beni.pose(sim.time*ROAD_SPEED),bubble=get("beni-bubble"),stage=document.querySelector<HTMLElement>(".stage")!;
+    const live=sim.mode==="playing"||sim.mode==="paused";
+    const visible=!!p&&live&&p.y>viewTop-35&&p.y<viewBottom+40;
+    this.beniSprite.setVisible(visible);
+    if(p&&visible)this.beniSprite.setPosition(Math.round(p.x),Math.round(p.y)).setTexture("tito-beni-"+p.frame).setDepth(7.1+Math.max(-.2,Math.min(.3,p.y/3000)));
+    if(!p||!visible||!p.speech||sim.mode!=="playing"){bubble.hidden=true;sim.beni.setSpeechFits(!p?.speech);return;}
+    const c=this.game.canvas.getBoundingClientRect(),r=stage.getBoundingClientRect();
+    const sx=c.width/viewWidth,sy=c.height/(viewBottom-viewTop);
+    const project=(x:number,y:number)=>({x:c.left-r.left+(x-cameraLeft)*sx,y:c.top-r.top+(y-viewTop)*sy});
+    const anchor=p.speaker==="beni"?project(p.x,p.y-35):project(sim.x,PLAYER_Y-altitude-39);
+    const other=p.speaker==="beni"?project(sim.x,PLAYER_Y-altitude-35):project(p.x,p.y-34);
+    const avoid:Rect[]=[{x:other.x-13*sx,y:other.y-3,w:26*sx,h:43*sy}];
+    for(const el of document.querySelectorAll<HTMLElement>(".controls button")){
+      const z=el.getBoundingClientRect();if(z.width>0&&z.height>0)avoid.push({x:z.left-r.left,y:z.top-r.top,w:z.width,h:z.height});
+    }
+    const available=sim.available();
+    if(available){
+      const left=available.side==="left",boxX=available.setback?(left?153:487):(left?201:439);
+      const m=project(boxX,sim.y(available.at)-25),d=project(deliveryX(available),PLAYER_Y-34);
+      avoid.push({x:m.x-24*sx,y:m.y-25*sy,w:48*sx,h:55*sy},
+        {x:d.x-DELIVERY_RANGE*sx,y:d.y,w:DELIVERY_RANGE*2*sx,h:43*sy});
+    }
+    if(sim.railroadWarning){
+      const y=railroadCrossingY(sim.railroadWarning,sim.time),q=project(320,y);
+      avoid.push({x:0,y:q.y-20*sy,w:r.width,h:40*sy});
+    }
+    const safe={x:Math.max(3,c.left-r.left+3),y:Math.max(3,c.top-r.top+3),w:Math.min(r.width,c.width)-6,h:Math.min(r.height,c.height)-6};
+    if(anchor.x<safe.x||anchor.x>safe.x+safe.w||anchor.y<safe.y||anchor.y>safe.y+safe.h){
+      bubble.hidden=true;sim.beni.setSpeechFits(false);return;
+    }
+    if(bubble.textContent!==p.speech)bubble.textContent=p.speech;
+    bubble.classList.toggle("beni-heart",p.speech==="♥");
+    bubble.hidden=false;bubble.style.visibility="hidden";
+    const size={w:bubble.offsetWidth,h:bubble.offsetHeight};
+    const box=chooseBubbleBox(anchor,size,safe,avoid);
+    if(!box){bubble.hidden=true;sim.beni.setSpeechFits(false);return;}
+    bubble.style.left=box.x+"px";bubble.style.top=box.y+"px";
+    bubble.style.setProperty("--tail-x",Math.max(4,Math.min(box.w-4,anchor.x-box.x))+"px");
+    bubble.style.setProperty("--tail-h",Math.min(36,Math.max(5,anchor.y-box.y-box.h))+"px");
+    bubble.classList.toggle("beni-heart",p.speech==="♥");bubble.style.visibility="visible";sim.beni.setSpeechFits(true);
+  }
   private houseVisual(sprite:Phaser.GameObjects.Image,b:Building) {
     const frame=buildingFrame(b,sim.edition);
     if(frame!==undefined) sprite.setTexture("houston-buildings",frame).setDisplaySize(buildingDisplayWidth(b),buildingDisplayWidth(b)*BUILDING_FRAME_HEIGHT/BUILDING_FRAME_WIDTH).setOrigin(.5,1);
@@ -371,6 +414,7 @@ class RouteScene extends Phaser.Scene {
   private special!: Phaser.GameObjects.Image;
   private specialShadow!: Phaser.GameObjects.Ellipse;
   private repairCase!:Phaser.GameObjects.Graphics;
+  private beniSprite!:Phaser.GameObjects.Image;
   private repairToastUntil=0;
   private bundles: Phaser.GameObjects.Image[] = [];
   private paper!: Phaser.GameObjects.Image;
@@ -424,6 +468,7 @@ class RouteScene extends Phaser.Scene {
     this.load.image("tito-rider-wait",artBase+"tito-rider-wait.png");
     for(const phase of ["fall","down","getup"])this.load.image("tito-rider-"+phase,artBase+"tito-rider-"+phase+".png");
     this.load.image("tito-dropped-paper",artBase+"tito-dropped-paper.png");
+    for(const phase of ["foot","push","glide","stopped"])this.load.image("tito-beni-"+phase,artBase+"tito-beni-"+phase+".png");
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
       this.load.image(k, base+file+".png");
@@ -545,6 +590,7 @@ class RouteScene extends Phaser.Scene {
     this.special = this.add.image(0,0,"edition-gullwing").setDepth(5.5).setVisible(false);
     this.freight=this.add.graphics().setDepth(5.4);
     this.repairCase=this.add.graphics().setDepth(5.15).setVisible(false);
+    this.beniSprite=this.add.image(459,0,"tito-beni-foot").setOrigin(.5,.96).setScale(RIDER_SCALE).setDepth(7.2).setVisible(false);
     for (const b of HOUSTON_ROUTE.bundles)
       this.bundles.push(this.add.image(b.x,0,"refill-bundle").setOrigin(.5,.5).setDepth(3));
     this.paceFX = this.add.graphics().setDepth(7);
@@ -889,6 +935,7 @@ class RouteScene extends Phaser.Scene {
       this.fallenPapers[i].setPosition(Math.round(x),Math.round(y)).setAngle(age*28)
         .setVisible(sim.mode!=="title"&&y>viewTop-12&&y<viewBottom+12);
     }
+    this.drawBeni(viewTop,viewBottom,viewWidth,altitude);
     this.shadow.setX(sim.x).setScale(Math.max(.35,1 - altitude / 110));
     if (this.toss > 0 && sim.mode === "playing") {
       this.toss = Math.max(0, this.toss - dtMs / 1000);

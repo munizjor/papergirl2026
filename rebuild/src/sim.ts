@@ -1,4 +1,5 @@
-import {RecoveryTraffic,FALL_SECONDS,DOWN_SECONDS,GETUP_SECONDS,RECOVERY_GRACE,type RecoveryPhase,type TrackEntry} from "./recovery-traffic.ts";
+import {BeniCameo} from "./beni.ts";
+import {RecoveryTraffic,overlapsRailBed,FALL_SECONDS,DOWN_SECONDS,GETUP_SECONDS,RECOVERY_GRACE,type RecoveryPhase,type TrackEntry} from "./recovery-traffic.ts";
 import {NORMAL_LIVES} from "./run-config.ts";
 import {findRepairSpot,REPAIR_DELAY,REPAIR_MAX_DELAY,REPAIR_MAX_HEARTS} from "./repair-kit.ts";
 import { oakRootOverlapsRider } from "./oaks.ts";
@@ -50,12 +51,16 @@ export class Simulation {
   clearedCars = new Set<string>();
   collected = new Set<number>();
   repairKit:RefillBundle|null=null;
+  readonly beni=new BeniCameo();
   recoveryPhase:RecoveryPhase|null=null;
   private recoveryPhaseElapsed=0;
   recoveryClock=0;
+  private railTrafficClock=0;
+  private railPreclear=false;
   droppedPapers:{at:number;x:number;born:number}[]=[];
   private recoveryTraffic=new RecoveryTraffic();
   get clockTime(){return this.time+this.recoveryClock;}
+  private get motionTime(){return this.clockTime+this.railTrafficClock;}
   repairUsed=false;
   private repairElapsed:number|null=null;
   jump = 0;
@@ -92,12 +97,12 @@ export class Simulation {
   get editionHazard(){return createEditionHazard(this.order[Math.max(0,this.attemptIndex)%EDITION_HAZARDS.length]);}
   get railroadWarning(){return this.activeRail??RAILROAD_CROSSINGS.find(h=>!this.railCleared.has(h.at)&&this.time>=h.warningAt&&this.time<=h.at);}
   get completedCrossings(){return this.railCleared.size;}
-  trainPoses(){return this.railWaiting&&this.activeRail?trainPoses(this.railCars,this.railElapsed,railroadCrossingY(this.activeRail,this.time)):[];}
+  trainPoses(){return this.railWaiting&&!this.railPreclear&&this.activeRail?trainPoses(this.railCars,this.railElapsed,railroadCrossingY(this.activeRail,this.time)):[];}
   trafficCarPose(h:Hazard,time=this.time){
-    const motion=time+this.recoveryClock;
+    const motion=time+this.recoveryClock+this.railTrafficClock;
     return this.recoveryTraffic.shifted(h.id,trafficPose(h,time,this.recoveryTraffic.phase(h.id,motion)));
   }
-  private specialRaw(time=this.time,motion=time+this.recoveryClock){
+  private specialRaw(time=this.time,motion=time+this.recoveryClock+this.railTrafficClock){
     const h=this.editionHazard,phase=this.recoveryTraffic.phase("edition-hazard",motion);
     const p=editionHazardPose(h,phase);
     return {...p,y:p.y-(phase-time)*ROAD_SPEED};
@@ -111,9 +116,9 @@ export class Simulation {
     const engine=this.trainPoses()[0];
     return {...pose,x:engine?.x??pose.x,y:engine?.y??pose.y,visible:!!engine,warning:!!this.railroadWarning};
   }
-  private moveTraffic(dt:number,blocked:number|null){
+  private moveTraffic(dt:number,blocked:number|null,railY:number|null=null){
     // No allocation or geometry changes on the untouched clean route.
-    if(!this.recoveryClock&&blocked===null)return;
+    if(!this.recoveryClock&&!this.railTrafficClock&&blocked===null&&railY===null)return;
     const entries:TrackEntry[]=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car").map(h=>({
       id:h.id,canSteer:!h.movement,pose:(phase)=>trafficPose(h,this.time,phase)
     }));
@@ -123,7 +128,7 @@ export class Simulation {
         const p=editionHazardPose(h,phase);return {...p,y:p.y-(phase-this.time)*ROAD_SPEED,angle:p.angle*180/Math.PI,halfWidth:h.halfWidth,halfDepth:h.halfDepth};
       }});
     }
-    this.recoveryTraffic.step(entries,this.clockTime,dt,blocked);
+    this.recoveryTraffic.step(entries,this.motionTime,dt,blocked,railY);
   }
   start(startingLives=NORMAL_LIVES) {
     // Each attempt begins the same authored route. Rotate the existing surprise
@@ -256,7 +261,7 @@ export class Simulation {
     const count=this.delivered.size;
     if(this.storyFired.has(count))return;
     if(count>=STORY_MILESTONES.stop){
-      this.storyFired.add(STORY_MILESTONES.stop);this.terminalLatched=true;this.repairElapsed=null;this.repairKit=null;this.storyQueue=[];
+      this.storyFired.add(STORY_MILESTONES.stop);this.terminalLatched=true;this.beni.cancel();this.repairElapsed=null;this.repairKit=null;this.storyQueue=[];
       this.beginStoryStop();return;
     }
     const cue=count===STORY_MILESTONES.pace?"pace":count===STORY_MILESTONES.horn?"horn":count===STORY_MILESTONES.lights?"lights":null;
@@ -278,7 +283,7 @@ export class Simulation {
     this.animalX.clear();
     this.collected.clear();
     this.repairKit=null;this.repairUsed=false;this.repairElapsed=null;
-    this.recoveryPhase=null;this.recoveryPhaseElapsed=0;this.recoveryClock=0;this.droppedPapers=[];this.recoveryTraffic.reset();
+    this.recoveryPhase=null;this.recoveryPhaseElapsed=0;this.recoveryClock=0;this.railTrafficClock=0;this.railPreclear=false;this.droppedPapers=[];this.recoveryTraffic.reset();this.beni.reset();
     this.jump = 0;
     this.invuln = 0;
     this.reload = 0;
@@ -290,7 +295,7 @@ export class Simulation {
     else if (this.mode === "paused") this.mode = "playing";
   }
   finish(reason: string) {
-    this.repairKit=null;this.repairElapsed=null;this.recoveryPhase=null;
+    this.repairKit=null;this.repairElapsed=null;this.recoveryPhase=null;this.beni.cancel();
     this.mode = "results";
     this.reason = reason;
   }
@@ -356,13 +361,23 @@ export class Simulation {
     while(remaining>1e-9&&this.mode==="playing"){
       const step=Math.min(STEP,remaining);
       this.stepTick(step,first?input:{...input,throw:false,jump:false});
+      this.beni.step(step,{progress:this.time*ROAD_SPEED,speed:this.railWaiting?0:this.speedFactor*ROAD_SPEED,viewTop:this.viewTop,viewBottom:this.viewBottom,waitingRail:this.activeRail?.at??null,trainPassing:this.railWaiting&&!this.railPreclear,playerX:this.x,enabled:this.mode==="playing"&&!this.terminalLatched,interrupted:!!this.recoveryPhase});
       remaining-=step;first=false;
     }
   }
   private stepTick(dt: number, input: Input) {
     if(this.recoveryPhase){this.stepRecovery(dt);return;}
     if(this.railWaiting){
-      this.elapsedReal+=dt;this.railElapsed+=dt;
+      this.elapsedReal+=dt;this.railTrafficClock+=dt;
+      const rail=this.activeRail!,railY=railroadCrossingY(rail,this.time);
+      this.moveTraffic(dt,null,railY);
+      if(this.railPreclear){
+        // Narrative traffic already on the ballast must finish crossing too.
+        for(const v of [this.warning,...this.convoy])if(v&&overlapsRailBed({x:v.x,y:v.y,angle:0,halfWidth:SUV_WIDTH/2,halfDepth:SUV_LENGTH/2},railY))v.y-=140*dt;
+        if(!this.railIsClear(railY))return;
+        this.railPreclear=false;
+      }
+      this.railElapsed+=dt;
       if(trainCleared(this.railCars,this.railElapsed)){
         this.railWaiting=false;this.speedFactor=1;
         if(this.activeRail)this.railCleared.add(this.activeRail.at);this.activeRail=null;
@@ -380,11 +395,12 @@ export class Simulation {
     if(rail){
       this.time=rail.at-TRAIN_STOP_LEAD;this.activeRail=rail;this.railWaiting=true;this.railElapsed=0;this.speedFactor=0;this.jump=0;
       this.railCars=this.railConsists[RAILROAD_CROSSINGS.indexOf(rail)];
+      this.railPreclear=!this.railIsClear(railroadCrossingY(rail,this.time));
       this.signals.push({kind:"rail",text:"TRAIN CROSSING — WAIT"});
       return;
     }
-    this.time=nextTime;
-    this.moveTraffic(dt,null);
+    const advance=nextTime-this.time;this.time=nextTime;
+    const gate=this.railroadWarning;this.moveTraffic(advance,null,gate?railroadCrossingY(gate,this.time):null);
     this.invuln = Math.max(0, this.invuln - dt);
     this.reload = Math.max(0, this.reload - dt);
     this.jump = Math.max(0, this.jump - dt);
@@ -474,6 +490,15 @@ export class Simulation {
         this.beginRecovery(isAnimal(h)?"STARTLED":"BUMP");return;
       }
     }
+    // Only moving warning SUVs collide. The terminal two-SUV narrative
+    // formation is intentionally scripted and cannot interrupt its own ending.
+    if(this.warning&&!this.terminalLatched){
+      const w=this.warning,id="story-suv-"+w.stage;
+      if(!this.hit.has(id)&&!this.clearedCars.has(id)&&carOverlapsRider({x:w.x,y:w.y,angle:0,halfWidth:SUV_WIDTH/2+7,halfDepth:SUV_LENGTH/2+6},this.x)){
+        if(this.jumpHeight()>=CAR_CLEARANCE){this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR"});}
+        else if(this.invuln===0){this.hit.add(id);this.beginRecovery("WATCH OUT SUV");return;}
+      }
+    }
     const special=this.editionHazard, pose=this.editionPose(), id="edition-hazard";
     if(special.kind!=="train"&&pose.visible&&!this.hit.has(id)&&!this.clearedCars.has(id)&&
        Math.abs(this.x-pose.x)<special.halfWidth+10&&
@@ -513,14 +538,14 @@ export class Simulation {
     if(this.mode==="playing")this.stepStory(dt);
   }
   private beginRecovery(text:string){
-    this.lives--;this.armRepair();this.recoveryPhase="fall";this.recoveryPhaseElapsed=0;
+    this.lives--;this.beni.interrupt();this.armRepair();this.recoveryPhase="fall";this.recoveryPhaseElapsed=0;
     this.jump=0;this.speedFactor=0;this.invuln=FALL_SECONDS+DOWN_SECONDS+GETUP_SECONDS+RECOVERY_GRACE;
     if(this.papers>0){this.papers--;this.droppedPapers.push({at:this.time,x:this.x,born:this.elapsedReal});}
     this.signals.push({kind:"crash",text});
   }
   private stepRecovery(dt:number){
     this.elapsedReal+=dt;this.recoveryClock+=dt;this.speedFactor=0;this.jump=0;
-    this.moveTraffic(dt,this.x);
+    const gate=this.railroadWarning;this.moveTraffic(dt,this.x,gate?railroadCrossingY(gate,this.time):null);
     // Scripted warning vehicles also move when safe and yield to the downed
     // bike. Animals (if enabled) retreat instead of pursuing a fallen rider.
     if(this.warning)this.stepStory(dt);
@@ -537,6 +562,11 @@ export class Simulation {
     }
     this.recoveryPhase=null;this.speedFactor=1;this.invuln=RECOVERY_GRACE;
     if(this.clockTime>=HOUSTON_ROUTE.duration){this.finish("TIME EXPIRED");return;}
+  }
+  private railIsClear(y:number){
+    if(HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&overlapsRailBed(this.trafficCarPose(h),y)))return false;
+    if([this.warning,...this.convoy].some(v=>v&&overlapsRailBed({x:v.x,y:v.y,angle:0,halfWidth:SUV_WIDTH/2,halfDepth:SUV_LENGTH/2},y)))return false;
+    return true;
   }
   private armRepair(){
     if(!this.repairUsed&&this.repairElapsed===null&&this.lives>0&&this.lives<REPAIR_MAX_HEARTS&&!this.terminalLatched)this.repairElapsed=0;

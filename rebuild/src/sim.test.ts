@@ -58,10 +58,24 @@ function pilot(s:Simulation,skip=0,boost=false){
   const n=HOUSTON_ROUTE.subscribers.find((t,i)=>i>=skip&&!s.delivered.has(t.id)&&!s.missed.has(t.id)&&t.at-s.time<=2.3&&t.at-s.time>=-1.1);
   const b=HOUSTON_ROUTE.bundles.find((b,i)=>!s.collected.has(i)&&b.at-s.time<=1.8&&b.at-s.time>=-.4);
   let goal=b?b.x:n?deliveryX(n):320;
-  const near=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car"&&carOverlapsRider(trafficPose(h,s.time+.12),goal));
-  if(near.length&&!n&&!b)goal=[320,245,395,181,459].find(x=>!HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&carOverlapsRider(trafficPose(h,s.time+.2),x)))??320;
+  const near=HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car"&&carOverlapsRider(s.trafficCarPose(h,s.time+.12),goal));
+  if(near.length&&!n&&!b)goal=[320,245,395,181,459].find(x=>!HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&carOverlapsRider(s.trafficCarPose(h,s.time+.2),x)))??320;
+  const suv=s.storyPose(),suvNear=suv.visible&&suv.stage!=="stop"&&Math.abs(suv.y-PLAYER_Y)<170;
+  if(suvNear&&!n&&!b&&Math.abs(goal-320)<45){
+    goal=[s.x<=320?245:395,s.x<=320?395:245,181,459].find(x=>!HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&carOverlapsRider(s.trafficCarPose(h,s.time+.25),x)))??goal;
+  }
+  // A rider leaving a sidewalk refill must not steer into nearby traffic.
+  // Wait in the safe lane until the visible vehicle clears the lateral path.
+  for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
+   const p=s.trafficCarPose(h,s.time+.22);
+   const between=p.x>Math.min(s.x,goal)-35&&p.x<Math.max(s.x,goal)+35;
+   if(between&&Math.abs(p.y-PLAYER_Y)<55&&!carOverlapsRider(s.trafficCarPose(h),s.x)&&Math.abs(goal-s.x)>12&&Math.abs(s.x-p.x)>42){
+    if(Math.abs(p.x-goal)<45||Math.sign(s.x-p.x)!==Math.sign(goal-p.x))goal=s.x;
+   }
+  }
   const ready=s.available();
-  const jump=HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&!carOverlapsRider(trafficPose(h,s.time),s.x)&&carOverlapsRider(trafficPose(h,s.time+.28),s.x));
+  const suvJump=suvNear&&Math.abs(suv.y-PLAYER_Y)<90&&Math.abs(s.x-320)<88&&Math.abs(s.x-320)>38&&(goal-320)*(s.x-320)<0;
+  const jump=suvJump||HOUSTON_ROUTE.hazards.some(h=>h.kind==="car"&&!carOverlapsRider(s.trafficCarPose(h,s.time),s.x)&&carOverlapsRider(s.trafficCarPose(h,s.time+.28),s.x));
   s.tick(STEP,{left:s.x>goal+2,right:s.x<goal-2,throw:!!ready&&HOUSTON_ROUTE.subscribers.indexOf(ready)>=skip&&s.canDeliver(ready),jump,forward:boost&&s.time%6<2});
   if(s.railWaiting)wait+=STEP;else if(wait){waits.push(wait);wait=0;}
  }
@@ -69,7 +83,7 @@ function pilot(s:Simulation,skip=0,boost=false){
 }
 test("ordinary route supports a clean 20-delivery run from steering and pickup controls",()=>{
  const s=new Simulation(()=>.42);s.start();const r=pilot(s);
- console.log("clean route:",JSON.stringify({time:s.time,real:s.elapsedReal,lives:s.lives,delivered:s.delivered.size,waits:r.waits,papers:s.papers,crossings:s.completedCrossings}));
+ console.log("clean route:",JSON.stringify({time:s.time,real:s.elapsedReal,lives:s.lives,hit:[...s.hit],delivered:s.delivered.size,waits:r.waits,papers:s.papers,crossings:s.completedCrossings}));
  assert.equal(s.delivered.size,20,JSON.stringify({time:s.time,hit:[...s.hit],missed:[...s.missed],papers:s.papers,...r}));
  assert.equal(s.mode,"story-stop");assert.equal(s.lives,5);assert.equal(s.completedCrossings,2);
  s.tick(1.5,idle);s.tick(4,idle);s.tick(5,idle);assert.equal(s.mode,"results");assert.equal(s.reason,"ROUTE COMPLETE");

@@ -14,6 +14,7 @@ export function overlapsDownedRider(p:TrafficPose,x:number){
  // not just the original upright rider anchor.
  return p.x+b.w>x-46&&p.x-b.w<x+24&&p.y+b.h>PLAYER_LINE-35&&p.y-b.h<PLAYER_LINE+12;
 }
+export function overlapsRailBed(p:TrafficPose,railY:number){const b=bounds(p);return p.x+b.w>0&&p.x-b.w<640&&Math.abs(p.y-railY)<33+b.h+5;}
 function overlapsCar(a:TrafficPose,b:TrafficPose){const x=bounds(a),y=bounds(b);return Math.abs(a.x-b.x)<x.w+y.w+4&&Math.abs(a.y-b.y)<x.h+y.h+4;}
 export class RecoveryTraffic{
  private tracks=new Map<string,Track>();
@@ -22,7 +23,7 @@ export class RecoveryTraffic{
  phase(id:string,motion:number){return motion-(this.tracks.get(id)?.delay??0);}
  shifted(id:string,p:TrafficPose){const s=this.tracks.get(id);return s?{...p,x:p.x+s.offset,angle:p.angle+s.steering}:p;}
  pose(e:TrackEntry,motion:number){return this.shifted(e.id,e.pose(this.phase(e.id,motion)));}
- step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null){
+ step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null,railY:number|null=null){
   // Past traffic delay is retained so vehicles don't snap to their original
   // trajectories when recovery ends. Return lateral offsets smoothly.
   for(const entry of entries){
@@ -30,6 +31,13 @@ export class RecoveryTraffic{
    const raw=entry.pose(phase),prevRaw=entry.pose(phase-dt);
    const prev={...prevRaw,x:prevRaw.x+state.offset};
    const ahead={...raw,x:raw.x+state.offset};
+   if(railY!==null&&Math.abs(ahead.y-railY)<250){
+    // A car already in the crossing must clear it; never stop inside the
+    // ballast. New arrivals and following cars queue on the safe approach.
+    const crossing=overlapsRailBed(ahead,railY),wasCrossing=overlapsRailBed(prev,railY);
+    const queue=!wasCrossing&&entries.some(e=>e.id!==entry.id&&(()=>{const p=this.pose(e,motion);return overlapsCar(ahead,p)&&!overlapsCar(prev,p);})());
+    if((crossing&&!wasCrossing)||queue){state.delay+=dt;continue;}
+   }
    if(riderX===null&&!state.offset&&!state.steering)continue;
    if(riderX===null){
     const others=entries.filter(e=>e.id!==entry.id).map(e=>this.pose(e,motion));
