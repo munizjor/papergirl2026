@@ -117,33 +117,42 @@ for(const [sideIndex,side] of (["left","right"] as const).entries()){
     if(fits(b)) BUILDINGS.push(b);
   }
 }
-// The new Houston art is about twice the width of a standard rear-view
-// car. Expand within each outer lot, never into the sidewalks or mailbox
-// approaches. Keep all route times, longitudinal footprints and original
-// three landmark placements unchanged.
+// Keep each entrance-side edge inside the same lot while enlarging every
+// building 15% over V24. Extra width expands outward, never into sidewalks.
+// Preserve route times, delivery markers and longitudinal collision geometry.
+export const BUILDING_SCALE_INCREASE=1.15;
 for(const building of BUILDINGS){
-  if(building.art?.startsWith("landmark-"))continue;
-  const halfDepth=depth(building);
-  const setback=building.subscriber?.setback;
-  building.halfWidth=setback?66:72;
-  building.halfDepth=halfDepth;
-  const center=setback?66:76;
-  building.x=building.x<320?center:640-center;
+  const left=building.x<320, sign=left?-1:1;
+  const originalLandmark=building.art?.startsWith("landmark-");
+  if(!originalLandmark){
+    building.halfDepth=depth(building);
+    const setback=building.subscriber?.setback;
+    building.halfWidth=setback?66:72;
+    const center=setback?66:76;
+    building.x=left?center:640-center;
+  }
+  const oldWidth=width(building);
+  building.halfWidth=oldWidth*BUILDING_SCALE_INCREASE;
+  building.x+=sign*(building.halfWidth-oldWidth);
+  if(originalLandmark)building.scale*=BUILDING_SCALE_INCREASE;
+  // Preserve the Space Center's shuttle silhouette by using the available
+  // margin between the old building edge and the outside of the sidewalk.
+  if(building.id==="houston-space-center")building.x=481+building.halfWidth;
 }
 export type EdgeProp = { id:string; at:number; x:number; kind:"tree"|"streetlamp"|"flowerbed"|"hydrant"|"newsbox"; solid:boolean };
 // Deliberately off the outer edge: these pockets sit beside the sidewalk in the
 // yard, where moving out of the road becomes an actual choice.
 export const EDGE_PROPS: EdgeProp[] = [];
 for(let i=0;i<59;i++){
-  const at=.8+i*1.5;
   for(const side of ["left","right"] as const){
     const offset=side==="left"?0:2, left=side==="left";
+    const kind=(["tree","streetlamp","flowerbed","hydrant","newsbox","tree"] as const)[(i+offset)%6];
+    const at=.8+i*1.5+(kind==="tree"?([-.24,.11,.36,-.13,.27,-.33,.05] as const)[(i+offset)%7]:0);
     const inner=([128,141,153,135,148,155] as const)[(i+offset)%6];
     const x=left?inner:640-inner;
     if(!junctionClear(at,1.35) || Math.abs(at-RAILROAD_AT)<.55) continue;
     if(HOUSTON_ROUTE.subscribers.some(s=>s.side===side&&Math.abs(s.at-at)<1.35)) continue;
     if(BUILDINGS.some(b=>Math.abs(b.x-x)<width(b)+20 && Math.abs(b.at-at)*90<depth(b)+18)) continue;
-    const kind=(["tree","streetlamp","flowerbed","hydrant","newsbox","tree"] as const)[(i+offset)%6];
     if(HOUSTON_ROUTE.hazards.some(h=>h.kind!=="car"&&Math.abs(h.at-at)<.75&&Math.abs((h.x??[188,245,320,395,452][h.lane])-x)<45)) continue;
     EDGE_PROPS.push({id:`prop-${i}-${side}`,at,x,kind,solid:kind!=="flowerbed"});
   }

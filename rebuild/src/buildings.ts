@@ -36,3 +36,22 @@ export function buildingFrame(b:Building, edition:number):number|undefined {
 export function buildingDisplayWidth(b:Building):number {
   return 2*(b.halfWidth??36*b.scale);
 }
+
+
+/** Entrance contact points normalized to the supplied sprite's visible width.
+ * Color variants share the same geometry. Walkways start below the front
+ * steps, turn along the front lawn and overlap the public footpath. */
+const HOUSE_DOORS=[.62,.64,.63,.54,.64,.65,.63];
+const OTHER_DOORS=[.54,.55,.65,.51,.50,.50,.62,.50];
+export type Walkway={entranceX:number; sidewalkX:number; startY:number; turnY:number; width:number};
+export function buildingWalkway(b:Building,edition:number):Walkway{
+  const frame=buildingFrame(b,edition), left=b.x<320;
+  const door=frame===undefined
+    ? b.art==="landmark-space-center"?.42:b.art==="landmark-monument"?.43:.55
+    : frame<35?HOUSE_DOORS[Math.floor(frame/5)]:OTHER_DOORS[frame-35];
+  const extent=buildingDisplayWidth(b);
+  // Larger outer lots may crop a small amount at the screen edge. Keep the
+  // entrance connection visible without putting any paving in the road.
+  const entranceX=Math.max(7,Math.min(633,b.x+(door-.5)*extent));
+  return {entranceX,sidewalkX:left?162:478,startY:-8,turnY:19,width:b.art?15:13};
+}

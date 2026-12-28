@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {BUILDINGS,HOUSTON_ROUTE} from "./route.ts";
-import {buildingFrame,buildingLandmarkName,buildingDisplayWidth,isOriginalLandmark,NEW_LANDMARKS} from "./buildings.ts";
+import {buildingFrame,buildingLandmarkName,buildingDisplayWidth,buildingWalkway,isOriginalLandmark,NEW_LANDMARKS} from "./buildings.ts";
 test("all 8 landmarks have exactly one stable lot per edition, away from deliveries",()=>{
   const special=BUILDINGS.filter(b=>buildingLandmarkName(b));
   assert.equal(special.length,8);
@@ -31,5 +31,17 @@ test("adjacent residential lots use different families, stable during an edition
  for(let e=1;e<=15;e++)for(const left of [true,false]){
   const homes=BUILDINGS.filter(b=>!b.art&&(b.x<320)===left).sort((a,b)=>a.at-b.at);
   for(let i=1;i<homes.length;i++)assert.notEqual(Math.floor(buildingFrame(homes[i],e)!/5),Math.floor(buildingFrame(homes[i-1],e)!/5));
+ }
+});
+
+
+test("all lots are 15% larger than V24 and paths connect every entrance to a public sidewalk",()=>{
+ for(const b of BUILDINGS)for(let edition=1;edition<=35;edition++){
+  if(!isOriginalLandmark(b))assert.ok(Math.abs(buildingDisplayWidth(b)-(b.subscriber?.setback?132:144)*1.15)<.001);
+  const w=buildingWalkway(b,edition),left=b.x<320;
+  assert.ok(w.startY<0&&w.turnY>0&&w.width>8,"paving starts behind the front step and continues in front");
+  assert.equal(w.sidewalkX,left?162:478);
+  assert.ok(left?w.entranceX<w.sidewalkX:w.entranceX>w.sidewalkX,"path points toward the nearest sidewalk");
+  assert.ok(w.entranceX>=b.x-buildingDisplayWidth(b)/2&&w.entranceX<=b.x+buildingDisplayWidth(b)/2,"entrance inside art");
  }
 });

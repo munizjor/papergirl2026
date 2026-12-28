@@ -5,7 +5,8 @@ import { drawRailroad, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
 import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, type Building } from "./route.ts";
-import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
+import { oakVisual,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT } from "./oaks.ts";
+import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
 import { trafficPose, trafficVisual, editionTraffic, trafficScale, RIDER_SCALE, RIDER_MULTIPLIER, SUV_WIDTH, SUV_LENGTH, CAR_MULTIPLIER } from "./traffic.ts";
 import { cameraLayout, WORLD_WIDTH, BASE_BOTTOM, WORLD_TOP, WORLD_BOTTOM } from "./layout.ts";
 import { Simulation, STEP, PLAYER_Y, ROAD_SPEED, BOOST_FACTOR, deliveryX, DELIVERY_RANGE, isAnimal, type Input, type Mode } from "./sim.ts";
@@ -261,7 +262,19 @@ class RouteScene extends Phaser.Scene {
   private plantedFoot!: Phaser.GameObjects.Graphics;
   private lastRailWaiting=false;
   private junctions: { at:number; road:Phaser.GameObjects.TileSprite }[] = [];
-  private props: { sprite: Phaser.GameObjects.Image; at:number }[] = [];
+  private props: { sprite: Phaser.GameObjects.Image; at:number; id:string; tree:boolean }[] = [];
+  private oakShadows!:Phaser.GameObjects.Graphics;
+  private styleOak(sprite:Phaser.GameObjects.Image,id:string,x:number){
+    const v=oakVisual(id,x,sim.edition);
+    if(sprite.texture.key!=="houston-oaks"||Number(sprite.frame.name)!==v.frame) sprite.setTexture("houston-oaks",v.frame);
+    sprite.setDisplaySize(v.width,v.height).setOrigin(v.origin,1).setFlipX(v.flip).setDepth(3.5);
+    return v;
+  }
+  private oakShadow(id:string,x:number,y:number){
+    const v=oakVisual(id,x,sim.edition);
+    this.oakShadows.fillStyle(0x263b2d,.09).fillEllipse(v.shadowX,y-14,v.shadowWidth,40);
+    this.oakShadows.fillStyle(0x263b2d,.12).fillEllipse(v.shadowX,y-11,v.shadowWidth*.86,28);
+  }
   private scenery: { sprite: Phaser.GameObjects.Image; at: number; building: Building; landmarkLabel?: Phaser.GameObjects.Text }[] = [];
   private buildingEdition = 0;
   private houseVisual(sprite:Phaser.GameObjects.Image,b:Building) {
@@ -312,7 +325,6 @@ class RouteScene extends Phaser.Scene {
       "newsbox",
       "streetlamp",
       "flowerbed",
-      "tree",
       "mailbox",
       "target",
       "target-done",
@@ -340,6 +352,7 @@ class RouteScene extends Phaser.Scene {
       "rider3",
     ])
       this.load.image(k, base + k + ".png" + (/^car(?:-(?:front|left|right|up-right|down-right|up-left|down-left))?[0-2]$/.test(k) ? "?v=traffic-v17" : ""));
+    this.load.spritesheet("houston-oaks",base+"houston-oaks.png",{frameWidth:OAK_FRAME_WIDTH,frameHeight:OAK_FRAME_HEIGHT});
     this.load.spritesheet("houston-buildings",base+"houston-buildings.png",{frameWidth:BUILDING_FRAME_WIDTH,frameHeight:BUILDING_FRAME_HEIGHT});
     for (const k of ["swanga-burgundy", "swanga-gold", "landmark-astrodome", "landmark-monument", "landmark-space-center", "story-suv", ...Array.from({length:9},(_,i)=>"tito-rider"+i)]) {
       const file = k.startsWith("swanga-") ? "tito-"+k : k.startsWith("landmark-") ? k.replace("landmark-","tito-") : k==="story-suv" ? "tito-suv" : "tito-rider-"+(["straight","left","right"][Math.floor(Number(k.at(-1))/3)])+"-"+(Number(k.at(-1))%3);
@@ -360,6 +373,7 @@ class RouteScene extends Phaser.Scene {
     this.stripes = this.add.graphics();
     this.lots = this.add.graphics().setDepth(.25);
     this.paths = this.add.graphics().setDepth(0.5);
+    this.oakShadows = this.add.graphics().setDepth(.85);
     for(const j of HOUSTON_ROUTE.intersections) {
       const road=this.add.tileSprite(0,0,W,116,"road-tile").setOrigin(0,.5).setDepth(.65);
       this.junctions.push({at:j.at,road});
@@ -378,9 +392,11 @@ class RouteScene extends Phaser.Scene {
       .setDepth(9).setScrollFactor(0);
     banner.setShadow(1, 1, "#182b31", 0, true, true);
     for (const prop of EDGE_PROPS) {
-      const sprite=this.add.image(prop.x,0,prop.kind)
+      const tree=prop.kind==="tree";
+      const sprite=this.add.image(prop.x,0,tree?"houston-oaks":prop.kind,tree?0:undefined)
         .setOrigin(.5,.9).setScale(.9).setDepth(1);
-      this.props.push({sprite,at:prop.at});
+      if(tree)this.styleOak(sprite,prop.id,prop.x);
+      this.props.push({sprite,at:prop.at,id:prop.id,tree});
     }
     for (const building of BUILDINGS.filter(b=>!b.subscriber)) {
       const frame=buildingFrame(building,sim.edition);
@@ -422,10 +438,10 @@ class RouteScene extends Phaser.Scene {
     }
     for (const [i, h] of HOUSTON_ROUTE.hazards.entries()) {
       const key =
-        h.kind === "car" ? trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,trafficPose(h,0).angle).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind;
+        h.kind === "car" ? trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,trafficPose(h,0).angle).key : isAnimal(h) ? h.kind + "0" : h.kind === "trash" ? "bin" : h.kind==="tree"?"houston-oaks":h.kind;
       this.hazards.set(h.id, {
         sprite: this.add
-          .image(sim.hazardX(h), 0, key)
+          .image(sim.hazardX(h), 0, key,h.kind==="tree"?0:undefined)
           .setOrigin(0.5, h.kind === "car" ? 0.5 : 0.8)
           .setScale(h.kind === "car" ? trafficScale(h) : h.kind === "tree" ? 0.8 : h.kind === "cat" ? 0.8 : 0.9)
           .setAngle(h.kind === "car" ? trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,trafficPose(h,0).angle).angle : 0)
@@ -557,20 +573,20 @@ class RouteScene extends Phaser.Scene {
     }
     // Visible neighborhood parcels, contrasting lawns and laid driveways.
     this.lots.clear();
+    this.paths.clear();
     for (const b of BUILDINGS) {
       const y=PLAYER_Y+(t-b.at)*ROAD_SPEED;
-      if(y<viewTop-125 || y>viewBottom+110) continue;
+      if(y<viewTop-48 || y>viewBottom+260) continue;
       const left=b.x<320, lotX=left?4:484, lotWidth=152;
       const commercial=!!b.art;
       if(buildingLandmarkName(b)) {
         this.lots.fillStyle(0x78956c,.9).fillRect(left?0:480,y-95,160,126);
-        const entrance=left?Math.min(160,b.x+(b.halfWidth??0)):Math.max(480,b.x-(b.halfWidth??0));
-        this.lots.fillStyle(0xb9b09c,.9).fillRect(left?entrance:480,y-4,left?160-entrance:entrance-480,14);
+
       } else if(commercial) {
         const padY=y-52;
         this.lots.fillStyle(0x63747a,.96).fillRect(lotX,padY,lotWidth,108);
         this.lots.lineStyle(1,0x9ba7a1,.8).strokeRect(lotX+2,padY+2,lotWidth-4,104);
-        this.lots.fillStyle(0x6e7b7d).fillRect(left?145:480,y+8,15,38);
+
         this.lots.lineStyle(1,0xe0d6a8,.9);
         for(let slot=0;slot<5;slot++) {
           const x=lotX+12+slot*24;
@@ -580,12 +596,23 @@ class RouteScene extends Phaser.Scene {
         const parcelColor=(b.variant%2===0?0x71915b:0x829e65);
         this.lots.fillStyle(parcelColor,.82).fillRect(lotX,y-67,lotWidth,92);
         this.lots.lineStyle(1,0x536f50,.8).strokeRect(lotX+1,y-66,lotWidth-2,90);
-        const from=left?Math.min(b.x+12,145):480;
-        const to=left?160:Math.max(b.x-12,495);
-        const width=to-from;
-        this.lots.fillStyle(0xb1ab92,.9).fillRect(from,y+1,width,20);
-        this.lots.lineStyle(1,0xe3d8b8,.55).lineBetween(from,y+3,to,y+3);
+
       }
+      // Continuous L-shaped paved path: front step -> yard -> public walk.
+      // Draw beneath the art so the apron overlaps the entrance naturally.
+      const walk=buildingWalkway(b,sim.edition);
+      const entrance=walk.entranceX, sidewalk=walk.sidewalkX, turn=y+walk.turnY,
+        begin=y+walk.startY, half=walk.width/2, x0=Math.min(entrance,sidewalk)-half,
+        x1=Math.max(entrance,sidewalk)+half;
+      // Stop at the sidewalk's outer edge (with a two-pixel overlap).
+      const start=left?x0:Math.max(478,x0), finish=left?Math.min(162,x1):x1;
+      this.paths.fillStyle(0x7c786b).fillRect(entrance-half,begin,walk.width,turn-begin+half);
+      this.paths.fillRect(start,turn-half,finish-start,walk.width);
+      this.paths.fillStyle(0xcbc3af).fillRect(entrance-half+1,begin,walk.width-2,turn-begin+half-1);
+      this.paths.fillRect(start,turn-half+1,finish-start,walk.width-2);
+      this.paths.lineStyle(1,0x9e9682,.65);
+      for(let xx=start+12;xx<finish-3;xx+=14)this.paths.lineBetween(xx,turn-half+2,xx,turn+half-2);
+      this.paths.lineBetween(entrance-half+2,begin+12,entrance+half-2,begin+12);
     }
     // Cross streets move with the neighborhood and visually interrupt the curb/sidewalk.
     this.junctionMarkings.clear();
@@ -610,9 +637,12 @@ class RouteScene extends Phaser.Scene {
       }
     }
     if(sim.mode==="title")this.railroad.clear();else drawRailroad(this.railroad,sim.editionHazard,t,viewTop,viewBottom,W);
+    this.oakShadows.clear();
     for (const p of this.props) {
       const y=PLAYER_Y+(t-p.at)*ROAD_SPEED;
-      p.sprite.setY(Math.round(y)).setVisible(y>viewTop-95 && y<viewBottom+100);
+      const visible=y>viewTop-95 && y<viewBottom+(p.tree?140:100);
+      p.sprite.setY(Math.round(y)).setVisible(visible);
+      if(p.tree&&visible){this.styleOak(p.sprite,p.id,p.sprite.x);this.oakShadow(p.id,p.sprite.x,y);}
     }
     if(this.buildingEdition!==sim.edition){
       this.buildingEdition=sim.edition;
@@ -622,7 +652,7 @@ class RouteScene extends Phaser.Scene {
     for (const s of this.scenery) {
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED;
       s.sprite.setY(Math.round(y)).setVisible(y > viewTop-s.sprite.displayHeight && y < viewBottom + s.sprite.displayHeight);
-      s.landmarkLabel?.setY(Math.round(y+13)).setVisible(y+13>viewTop&&y+13<viewBottom);
+      s.landmarkLabel?.setY(Math.round(y+36)).setVisible(y+36>viewTop&&y+36<viewBottom);
     }
     const next = HOUSTON_ROUTE.subscribers.find(
       (s) =>
@@ -630,7 +660,6 @@ class RouteScene extends Phaser.Scene {
     );
     const available = sim.available();
     this.marker.clear();
-    this.paths.clear();
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED,
@@ -641,12 +670,7 @@ class RouteScene extends Phaser.Scene {
       for (const obj of Object.values(a)) obj.setVisible(visible);
       if (!visible) continue;
       a.house.y = y;
-      if (s.setback) {
-        // Walk leading from the deeper porch to the outer sidewalk edge.
-        const left = s.side === "left";
-        this.paths.fillStyle(0xc9b28a, 0.7)
-          .fillRect(left ? 82 : 487, y - 18, 71, 12);
-      }
+
       a.box.y = y;
       a.tag.y = y - 34;
       a.label.y = y - 48;
@@ -670,8 +694,9 @@ class RouteScene extends Phaser.Scene {
       const a = this.hazards.get(h.id)!;
       const pose=h.kind==="car"?trafficPose(h,t):null;
       const x = pose?.x ?? sim.hazardX(h), y = pose?.y ?? sim.hazardY(h),
-        visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + 80;
+        visible = x>-80 && x<W+80 && y > viewTop-80 && y < viewBottom + (h.kind==="tree"?140:80);
       a.sprite.setVisible(visible).setPosition(x, y);
+      if(h.kind==="tree"&&visible){this.styleOak(a.sprite,h.id,x);this.oakShadow(h.id,x,y);}
       if(pose) {
         const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);
@@ -692,7 +717,7 @@ class RouteScene extends Phaser.Scene {
       a.warning
         .setText(isAnimal(h) && sim.chasing(h) ? "CHASE!" : h.movement==="cross" ? "CROSS!" : h.movement==="turn" ? "TURN!" : "!")
         .setVisible(warningVisible && !sim.hit.has(h.id) && !sim.clearedCars.has(h.id) && (warning || sim.chasing(h)))
-        .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 62 : h.kind==="car"?60:45)));
+        .setPosition(Math.max(35,Math.min(W-35,x)), Math.max(viewTop+25, y - (h.kind === "tree" ? 118 : h.kind==="car"?60:45)));
     }
     const story = sim.storyPose(), storyPoses=sim.storyPoses();
     this.storyLights.clear();
