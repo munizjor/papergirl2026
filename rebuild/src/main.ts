@@ -165,7 +165,7 @@ function results() {
  resetPanelStyle();clearInput();saveBest();
  overlay.classList.add("opening-overlay");panel.classList.add("opening-panel");
  const rows=routeResultRows({delivered:sim.delivered.size,score:sim.score,best,speedFactor:sim.speedFactor,goal:DELIVERY_GOAL});
- panel.innerHTML=`<section class="opening-content pause-content results-content"><div class="opening-kicker">HOUSTON / THE MORNING ROUTE</div><h1>${sim.reason==="ROUTE COMPLETE"?"ROUTE COMPLETE":"ROUTE ENDED"}</h1><dl class="results-stats">${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><button id="retry" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RIDE AGAIN</button><button id="return" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RETURN TO TITLE</button></section>`;
+ panel.innerHTML=`<section class="opening-content pause-content results-content"><div class="opening-kicker">HOUSTON / THE MORNING ROUTE</div><h1>ROUTE ENDED</h1><dl class="results-stats">${rows.map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join("")}</dl><button id="retry" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RIDE AGAIN</button><button id="return" type="button" class="menu-primary pause-choice"><i class="menu-cursor" aria-hidden="true"></i>RETURN TO TITLE</button></section>`;
  overlay.classList.remove("hidden");
  get("retry").onclick=start;get("return").onclick=showTitle;get<HTMLButtonElement>("retry").focus({preventScroll:true});
  notice.textContent="";hud();

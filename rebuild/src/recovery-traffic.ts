@@ -1,4 +1,4 @@
-import {PLAYER_LINE,type TrafficPose} from "./traffic.ts";
+import {PLAYER_LINE,storyTrafficClearance,type TrafficPose} from "./traffic.ts";
 export const FALL_SECONDS=.25,DOWN_SECONDS=2,GETUP_SECONDS=.35,RECOVERY_GRACE=1.35;
 export type RecoveryPhase="fall"|"down"|"getup";
 type Track={delay:number;offset:number;steering:number};
@@ -36,7 +36,7 @@ export class RecoveryTraffic{
  phase(id:string,motion:number){return motion-(this.tracks.get(id)?.delay??0);}
  shifted(id:string,p:TrafficPose){const s=this.tracks.get(id);return s?{...p,x:p.x+s.offset,angle:p.angle+s.steering}:p;}
  pose(e:TrackEntry,motion:number){return this.shifted(e.id,e.pose(this.phase(e.id,motion)));}
- step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null,railY:number|null=null){
+ step(entries:TrackEntry[],motion:number,dt:number,riderX:number|null,railY:number|null=null,storyReservations:readonly {x:number;y:number}[]=[]){
   // Evaluate each car's previous world position in the current camera frame.
   // Reserve accepted poses in a stable order; through traffic has priority
   // over crossing/merging cars. Following traffic yields rather than overlaps.
@@ -49,7 +49,10 @@ export class RecoveryTraffic{
   for(const {entry,state,raw,prevRaw,prev} of snapshots){
    const ahead={...raw,x:raw.x+state.offset,angle:raw.angle+state.steering};
    const others=snapshots.filter(s=>s.entry.id!==entry.id).map(s=>accepted.get(s.entry.id)??s.prev);
-   const intersectsNew=(p:TrafficPose)=>others.some(o=>roadVehiclesOverlap(p,o)&&!roadVehiclesOverlap(prev,o));
+   const storyGap=(p:TrafficPose)=>{const {hw,hd}=storyTrafficClearance(p);return Math.min(Infinity,...storyReservations.map(o=>Math.max(Math.abs(p.x-o.x)-hw,Math.abs(p.y-o.y)-hd)));};
+   const prevStoryGap=storyGap(prev);
+   const intersectsNew=(p:TrafficPose)=>others.some(o=>roadVehiclesOverlap(p,o)&&!roadVehiclesOverlap(prev,o))||
+     (storyGap(p)<8&&storyGap(p)<prevStoryGap-.0001);
    let offset=state.offset,steer=state.steering,freeze=false;
    const wasOnRail=railY!==null&&overlapsRailBed(prev,railY);
    if(railY!==null&&!wasOnRail&&overlapsRailBed(ahead,railY))freeze=true;
