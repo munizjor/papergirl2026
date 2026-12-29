@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Simulation, STEP, deliveryX, isSidewalk, isAnimal, PLAYER_Y, MIN_X, MAX_X } from "./sim.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose } from "./extended-route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, editionHazardPose, canopyObscures } from "./extended-route.ts";
 import {oakRootBounds,oakVisual} from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 const idle = { left: false, right: false, throw: false, jump: false };
@@ -446,7 +446,7 @@ test("sidewalk refills are collected once at the visible anchor, but never from 
 });
 
 
-test("wide roots beyond the old trunk radius cost a life for both roadside and route hazard oaks",()=>{
+test("visible wide roots cost a life, but roots concealed by another canopy do not",()=>{
  const trees=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...HOUSTON_ROUTE.hazards.filter(h=>h.kind==="tree").map(h=>({...h,x:h.x!}))];
  for(const category of [trees.filter(t=>t.id.startsWith("prop-")||t.id.startsWith("oak-")),trees.filter(t=>t.id.startsWith("h"))]){
   let checked=0;
@@ -457,9 +457,13 @@ test("wide roots beyond the old trunk radius cost a life for both roadside and r
    const s=new Simulation();s.start();s.edition=e;
    s.time=t.at-STEP;s.x=x;s.invuln=0;
    s.tick(STEP,idle);
-   assert.ok(s.hit.has(t.id),t.id+" edition "+e+" x="+x);
-   assert.equal(s.lives,4);
-   checked++;
+   if(canopyObscures(x,-t.at*90,9,15,t.id)){
+    assert.ok(!s.hit.has(t.id),t.id+" hidden root must not hit");
+   }else{
+    assert.ok(s.hit.has(t.id),t.id+" edition "+e+" x="+x);
+    assert.equal(s.lives,4);
+    checked++;
+   }
   }
   assert.ok(checked>0);
  }

@@ -10,7 +10,7 @@ import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, refillBundleY, railroadCrossingY, type Building } from "./extended-route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, canopyHazardDepth, refillBundleY, railroadCrossingY, type Building } from "./extended-route.ts";
 import { DAWN,dawnEnabled,dawnVisible,lampPose,lampDepths,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
 import { oakVisual,sceneryGroundDepth,sceneryOverlayDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT,RAIL_PERCH_OAK_IDS } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
@@ -568,6 +568,9 @@ class RouteScene extends Phaser.Scene {
     this.railroadSigns=this.add.graphics().setDepth(3.2);
     this.marker = this.add.graphics().setDepth(9.05);
     for (const prop of EDGE_PROPS) {
+      // No hidden small obstacle at all when no nearby clear spot exists;
+      // keep naturally positioned streetlights and their lighting decorative.
+      if(!prop.solid&&prop.kind!=="streetlamp")continue;
       const tree=prop.kind==="tree",lamp=prop.kind==="streetlamp";
       const sprite=this.add.image(prop.x,0,tree?"houston-oaks":lamp?"dawn-streetlights":prop.kind,tree?0:lamp?lampPose(prop.x,0).frame:undefined)
         .setOrigin(.5,.9).setScale(.9).setDepth(1);
@@ -862,6 +865,10 @@ class RouteScene extends Phaser.Scene {
     );
     const available = sim.available();
     this.marker.clear();
+    // Moving hazards may enter a canopy after it was laid out. Raise only
+    // their obscured sprites above the unchanged leaves so the rider always
+    // has a fair visual warning. Keep normal depth outside that envelope.
+    const foregroundDepth=(x:number,y:number,hw:number,hd:number,normal:number)=>canopyHazardDepth(x,y-PLAYER_Y-t*ROAD_SPEED,hw,hd,normal);
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
       const y = PLAYER_Y + (t - s.at) * ROAD_SPEED,
@@ -908,6 +915,9 @@ class RouteScene extends Phaser.Scene {
         const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);
         a.sprite.setAngle(visual.angle);
+        const bounds=a.sprite.getBounds();
+        a.sprite.setDepth(foregroundDepth(x,y,bounds.width/2,bounds.height/2,5));
+        if(!lit)a.sprite.clearTint();
         if(visible&&lit){
           // Strongest nearby pool only; traffic silhouettes stay crisp.
           let weight=0;
@@ -925,12 +935,12 @@ class RouteScene extends Phaser.Scene {
 
     }
     const story = sim.storyPose(), storyPoses=sim.storyPoses();
-    this.storyLights.clear();
+    this.storyLights.clear().setDepth(storyPoses.some(p=>foregroundDepth(p.x,p.y,SUV_WIDTH/2,SUV_LENGTH/2,6.6)>8)?8.86:6.7);
     for(const [i,suv] of this.storySUVs.entries()){
       const p=storyPoses[i];
       const visible=!!p&&p.y>viewTop-SUV_LENGTH/2-10&&p.y<viewBottom+SUV_LENGTH/2+10;
       suv.setVisible(visible);if(!p)continue;
-      suv.setPosition(p.x,p.y).setAngle(p.angle);
+      suv.setPosition(p.x,p.y).setAngle(p.angle).setDepth(foregroundDepth(p.x,p.y,SUV_WIDTH/2,SUV_LENGTH/2,6.6));
       if(visible&&p.light&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
         this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-10:2)*CAR_MULTIPLIER,p.y-11*CAR_MULTIPLIER,8*CAR_MULTIPLIER,3*CAR_MULTIPLIER);
     }
@@ -940,7 +950,7 @@ class RouteScene extends Phaser.Scene {
     const specialVisible=sim.mode!=="title" && surprise.kind!=="train" && special.visible && special.x > -150 && special.x < W+150 && special.y > viewTop-125 && special.y < viewBottom+125;
     this.special.setVisible(specialVisible).setTexture(surprise.kind==="gullwing"?"delorean-front":"edition-"+surprise.kind)
       .setDisplaySize(special.width,special.height).setRotation(surprise.kind==="gullwing"?0:special.angle)
-      .setPosition(special.x,special.y-special.altitude);
+      .setPosition(special.x,special.y-special.altitude).setDepth(foregroundDepth(special.x,special.y,special.width/2,special.height/2,5.5));
     const train=waiting?sim.trainPoses():[];
     const engine=train[0];
     this.railEngine.setVisible(!!engine&&engine.x>-150&&engine.x<W+150);
@@ -952,12 +962,12 @@ class RouteScene extends Phaser.Scene {
 
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
       const y=refillBundleY(b,t);
-      this.bundles[i].setPosition(b.x,Math.round(y))
+      this.bundles[i].setPosition(b.x,Math.round(y)).setDepth(foregroundDepth(b.x,y,19,18,3))
         .setVisible(!sim.collected.has(i)&&y>viewTop-20&&y<viewBottom+20);
     }
     const kit=sim.repairKit,kY=kit?refillBundleY(kit,t):0;
     const showKit=!!kit&&(sim.mode==="playing"||sim.mode==="paused")&&kY>viewTop-25&&kY<viewBottom+25;
-    const g=this.repairCase;g.clear().setVisible(showKit);
+    const g=this.repairCase;g.clear().setVisible(showKit).setDepth(kit?foregroundDepth(kit.x,kY,19,18,5.15):5.15);
     if(kit&&showKit){
       const x=Math.round(kit.x),y=Math.round(kY),c=REPAIR_COLORS;
       g.fillStyle(0x132d2d,.42).fillEllipse(x,y+9,32,9);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
-import {EDGE_PROPS, HOUSTON_ROUTE,INTERSECTIONS} from "./extended-route.ts";
+import {EDGE_PROPS, HOUSTON_ROUTE,INTERSECTIONS,canopyObscures} from "./extended-route.ts";
 import {DAWN,dawnEnabled,dawnVisible,lampPose,lightWeight,poolPixels,dawnVehicleTint} from "./lighting.ts";
 test("dawn is a fixed route grade with a development-only comparison switch",()=>{
  assert.equal(dawnEnabled(true,"off"),false);assert.equal(dawnEnabled(false,"off"),true);
@@ -22,7 +22,7 @@ test("all 21 lamps occupy deterministic grass verge locations and leave deliveri
  const lamps=EDGE_PROPS.filter(p=>p.kind==="streetlamp"), added=lamps.filter(p=>p.id.startsWith("dawn-lamp-"));
  assert.equal(lamps.length,35);assert.equal(added.length,14);assert.equal(new Set(lamps.map(p=>p.id)).size,35);
  for(const p of added){
-  assert.equal(p.solid,true);
+  assert.ok(p.solid?!canopyObscures(p.x,-p.at*90,16,18):canopyObscures(p.x,-p.at*90,16,18));
   assert.ok(p.x<160||p.x>480);
   assert.ok(!HOUSTON_ROUTE.subscribers.some(s=>s.side===(p.x<320?"left":"right")&&Math.abs(s.at-p.at)<1.25));
   assert.ok(!INTERSECTIONS.some(j=>Math.abs(j.at-p.at)<1.65));

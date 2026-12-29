@@ -6,7 +6,7 @@ import { oakRootOverlapsRider } from "./oaks.ts";
 import { trafficPose, carOverlapsRider, storyTrafficClearance, SUV_WIDTH, SUV_LENGTH } from "./traffic.ts";
 import { TRAIN_STOP_LEAD, distinctTrainConsists, trainPoses, trainCleared, type FreightKind } from "./train.ts";
 import {LAMP_POLE_HIT_X,LAMP_POLE_HIT_Y} from "./lighting.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, type RefillBundle, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, RAILROAD_CROSSINGS, STARTING_PAPERS, PAPER_CAPACITY, REFILL_YIELD, STORY_MILESTONES, protectedRoad, type EditionHazard, type EditionHazardKind } from "./extended-route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, BUNDLE_PICKUP_HALF_WIDTH, BUNDLE_PICKUP_HALF_DEPTH, refillBundleY, type Subscriber, type Hazard, type RefillBundle, EDITION_HAZARDS, createEditionHazard, editionHazardPose, railroadCrossingY, RAILROAD_CROSSINGS, STARTING_PAPERS, PAPER_CAPACITY, REFILL_YIELD, STORY_MILESTONES, canopyObscures, protectedRoad, type EditionHazard, type EditionHazardKind } from "./extended-route.ts";
 export const PLAYER_Y = 315,
   STEP = 1 / 60,
   ROAD_SPEED = 90,
@@ -476,7 +476,7 @@ export class Simulation {
       }
       if (this.hit.has(h.id)||this.clearedCars.has(h.id)) continue;
       const overlaps=h.kind === "car" ? carOverlapsRider(this.trafficCarPose(h),this.x) :
-         h.kind==="tree" ? oakRootOverlapsRider(h.id,this.hazardX(h),this.hazardY(h),this.edition,this.x,PLAYER_Y) :
+         h.kind==="tree" ? oakRootOverlapsRider(h.id,this.hazardX(h),this.hazardY(h),this.edition,this.x,PLAYER_Y)&&!canopyObscures(this.x,-this.time*ROAD_SPEED,9,15,h.id) :
          (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < 15) &&
          Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19);
       if(!overlaps)continue;
@@ -515,11 +515,11 @@ export class Simulation {
     }
     // Buildings/props are static world geometry, shared with the renderer.
     if (this.invuln === 0&&!this.terminalLatched) {
-      const building = BUILDINGS.find(b => !this.hit.has(b.id) &&
+      const building = BUILDINGS.find(b => !this.hit.has(b.id) && !canopyObscures(this.x,-this.time*ROAD_SPEED,9,15) &&
         Math.abs(this.x-b.x) < (b.halfWidth ?? 36*b.scale)+10 &&
         Math.abs(this.y(b.at)-PLAYER_Y-9) < (b.halfDepth ?? 20*b.scale)+8);
       const prop = EDGE_PROPS.find(p => p.solid && !this.hit.has(p.id) &&
-        (p.kind==="tree" ? oakRootOverlapsRider(p.id,p.x,this.y(p.at),this.edition,this.x,PLAYER_Y) :
+        (p.kind==="tree" ? oakRootOverlapsRider(p.id,p.x,this.y(p.at),this.edition,this.x,PLAYER_Y)&&!canopyObscures(this.x,-this.time*ROAD_SPEED,9,15,p.id) :
         Math.abs(this.x-p.x) < (p.kind==="streetlamp"?LAMP_POLE_HIT_X:18) &&
         Math.abs(this.y(p.at)-PLAYER_Y) < (p.kind==="streetlamp"?LAMP_POLE_HIT_Y:17)));
       if (building || prop) {

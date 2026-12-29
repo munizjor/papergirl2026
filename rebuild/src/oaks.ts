@@ -69,3 +69,14 @@ export function sceneryGroundDepth(y:number){
 
 // Road/sidewalk overhangs preserve the same ground-anchor ordering above traffic.
 export function sceneryOverlayDepth(y:number){return 8+(sceneryGroundDepth(y)-1.6)*.8;}
+
+// Conservative leafy envelope, derived from the original atlas's upper 58
+// rows. It deliberately ends above the ground-level collision strips. The
+// artwork, root crop, flip and trunk anchors remain completely unchanged.
+const LEAF_TOP=[19,3,16,7,10] as const;
+export function oakCanopyBounds(id:string,x:number,y:number,edition=1){
+ const v=oakVisual(id,x,edition),scale=v.width/OAK_FRAME_WIDTH;
+ const spriteTop=y+v.groundOffset-v.height;
+ const left=x-v.origin*v.width;
+ return {left,right:left+v.width,top:spriteTop+LEAF_TOP[v.frame]*scale,bottom:spriteTop+58*scale};
+}

@@ -8,6 +8,7 @@ import {
 export type {Building,EdgeProp,Subscriber,Hazard,Intersection,RefillBundle,EditionHazard,EditionHazardKind,RailroadSign} from "./route.ts";
 export {editionHazardPose,railroadCrossingY,railroadSignY,refillBundleY,BUNDLE_PICKUP_HALF_WIDTH,BUNDLE_PICKUP_HALF_DEPTH,subscriberX,BUILDING_SCALE_INCREASE} from "./route.ts";
 import { subscriberX } from "./route.ts";
+import { oakCanopyBounds } from "./oaks.ts";
 
 // Limit Houston retries to approved vehicle designs. Ambient herons remain non-colliding scenery.
 // The legacy 15-item catalog remains available for other routes, not Houston.
@@ -155,3 +156,59 @@ const railOak=EDGE_PROPS.find(p=>p.id==="prop-41-left")!;
 const railHydrant=EDGE_PROPS.find(p=>p.id==="extended-prop-8")!;
 [railOak.at,railHydrant.at]=[railHydrant.at,railOak.at];
 railOak.x=137;
+
+// Project the existing tree canopy silhouettes into route-space once. The
+// screen scroll offset is PLAYER_Y + routeTime * 90; tree art never changes.
+const canopyEnvelopes=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...hazards.filter(h=>h.kind==="tree").map(h=>({...h,x:h.x!}))]
+ .map(o=>({id:o.id,...oakCanopyBounds(o.id,o.x,-o.at*90,1)}));
+export function canopyObscures(x:number,routeY:number,halfWidth:number,halfDepth:number,excludeId?:string){
+ return canopyEnvelopes.some(o=>o.id!==excludeId&&x+halfWidth>o.left&&x-halfWidth<o.right&&routeY+halfDepth>o.top&&routeY-halfDepth<o.bottom);
+}
+// Render moving hazards above the foliage only while their footprint is
+// obscured. Normal depth is restored outside those leafy pockets.
+export function canopyHazardDepth(x:number,routeY:number,halfWidth:number,halfDepth:number,normal:number){
+ return canopyObscures(x,routeY,halfWidth,halfDepth)?8.85:normal;
+}
+// Preserve all 74 oaks exactly where they were planted. Move only the
+// small collidable props whose ground positions would be concealed.
+for(let i=0;i<EDGE_PROPS.length;i++){
+ const p=EDGE_PROPS[i];
+ if(p.kind==="tree"||!p.solid||!canopyObscures(p.x,-p.at*90,16,18))continue;
+ EDGE_PROPS.splice(i,1);
+ let target:number|undefined,x=p.x;
+ const lamp=p.kind==="streetlamp",maxSteps=lamp?25:60;
+ for(let step=1;step<=maxSteps&&target===undefined;step++)for(const sign of [-1,1]){
+  const at=Math.round((p.at+sign*step*.1)*100)/100;
+  if(!canopyObscures(p.x,-at*90,16,18)&&propClear(at,p.x,p.kind)){target=at;break;}
+ }
+ // Small changes across the grass verge only; never put a lamppost in
+ // the sidewalk, change sides, or move it far down the street.
+ if(target===undefined){
+  const min=p.x<320?125:483,max=p.x<320?157:515;
+  const options=[p.x-5,p.x+5,p.x-10,p.x+10].filter(x=>x>=min&&x<=max);
+  for(let step=0;step<=maxSteps&&target===undefined;step++)for(const sign of step===0?[0]:[-1,1]){
+   const at=Math.round((p.at+sign*step*.1)*100)/100;
+   for(const candidateX of options)if(!canopyObscures(candidateX,-at*90,16,18)&&propClear(at,candidateX,p.kind)){target=at;x=candidateX;break;}
+   if(target!==undefined)break;
+  }
+ }
+ // A naturally placed lamp may remain scenic with no dangerous hidden pole.
+ // Other hidden small props similarly become non-colliding decoration.
+ EDGE_PROPS.splice(i,0,target===undefined?{...p,solid:false}:{...p,at:target,x});
+}
+for(const h of hazards.filter(h=>h.kind==="mailbox")){
+ const x=h.x??[188,245,320,395,452][h.lane];
+ if(!canopyObscures(x,-h.at*90,19,15))continue;
+ let target:number|undefined;
+ for(let step=1;step<=800&&target===undefined;step++)for(const sign of [-1,1]){
+  const at=Math.round((h.at+sign*step*.1)*100)/100;
+  if(at<2||at>149||!clearJunction(at)||!clearRail(at)||canopyObscures(x,-at*90,19,15))continue;
+  if(subscribers.some(s=>s.side===sideOf(x)&&Math.abs(s.at-at)<1.35))continue;
+  if(HOUSTON_ROUTE.bundles.some(b=>b.side===sideOf(x)&&Math.abs(b.at-at)<1.2))continue;
+  if(EDGE_PROPS.some(p=>Math.abs(p.x-x)<40&&Math.abs(p.at-at)<.75))continue;
+  if(hazards.some(other=>other.id!==h.id&&other.kind!=="car"&&Math.abs((other.x??[188,245,320,395,452][other.lane])-x)<45&&Math.abs(other.at-at)<.85))continue;
+  target=at;break;
+ }
+ if(target===undefined)throw Error("No visible mailbox pocket for "+h.id);
+ h.at=target;
+}
