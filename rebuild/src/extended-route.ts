@@ -14,8 +14,8 @@ import { subscriberX } from "./route.ts";
 export const EDITION_HAZARDS:readonly EditionHazardKind[]=["train","gullwing"];
 
 export const DELIVERY_GOAL=20, STARTING_PAPERS=16, PAPER_CAPACITY=24, REFILL_YIELD=3;
-// The advertised objective is intentionally unattainable: the narrative interrupts the route on the 16th confirmed delivery.
-export const STORY_MILESTONES={pace:5,horn:8,lights:13,stop:16} as const;
+// The advertised objective is intentionally unattainable: the narrative interrupts the route on the 9th confirmed delivery.
+export const STORY_MILESTONES={pace:2,horn:5,lights:7,stop:9} as const;
 export const RAILROAD_TIMES=[50,102] as const;
 export const INTERSECTIONS:Intersection[]=[
  {id:"junction-maple",at:20.8},{id:"junction-main",at:43.2},{id:"junction-oak",at:70.7},

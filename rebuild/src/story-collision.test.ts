@@ -5,7 +5,7 @@ import {HOUSTON_ROUTE} from "./extended-route.ts";
 const idle={left:false,right:false,throw:false,jump:false};
 function warning(s:Simulation){
  s.start();s.setStoryViewport(-400,480);
- for(const t of HOUSTON_ROUTE.subscribers.slice(0,5)){
+ for(const t of HOUSTON_ROUTE.subscribers.slice(0,2)){
   s.time=t.at-STEP;s.x=deliveryX(t);s.reload=0;s.invuln=100;s.tick(STEP,{...idle,throw:true});
  }
  assert.ok(s.storyPose().visible);

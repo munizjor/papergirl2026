@@ -223,7 +223,7 @@ export class Simulation {
         later=clearance(projectedY(candidate,.28),t1);
       const quality=Math.min(immediate,later);
       if(immediate>emergencyGap){emergencyGap=immediate;emergency=candidate;}
-      if(immediate>=(v.stage==="stop"?8:1)&&quality>=(v.stage==="stop"?8:2)){chosen=candidate;best=quality;break;}
+      if(immediate>=(v.stage==="stop"?4:1)&&quality>=(v.stage==="stop"?4:2)){chosen=candidate;best=quality;break;}
       if(quality>best&&immediate>=(v.stage==="stop"?4:0)){best=quality;chosen=candidate;}
     }
     const y=projectedY(best===-Infinity?emergency:chosen,dt);
