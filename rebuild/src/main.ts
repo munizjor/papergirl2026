@@ -553,11 +553,10 @@ class RouteScene extends Phaser.Scene {
     this.dawnAmbient=this.add.rectangle(W/2,(WORLD_TOP+WORLD_BOTTOM)/2,W,WORLD_HEIGHT,DAWN.ambient)
       .setBlendMode(Phaser.BlendModes.MULTIPLY).setDepth(.91).setVisible(false);
 
-    // Mask canopy overlays to both public sidewalks and asphalt. The original depth-sorted tree
-    // remains in its yard; the road portion draws above the moving rider and
-    // passing traffic without changing any collision geometry.
+    // The upper canopy and lamp arms overhang both the main route and
+    // cross streets. Ground-level trunks/poles retain their original ordering.
     const canopyMaskGraphics=this.make.graphics({x:0,y:0},false);
-    canopyMaskGraphics.fillStyle(0xffffff).fillRect(160,WORLD_TOP,320,WORLD_HEIGHT);
+    canopyMaskGraphics.fillStyle(0xffffff).fillRect(0,WORLD_TOP,W,WORLD_HEIGHT);
     const canopyMask=canopyMaskGraphics.createGeometryMask();
     for(const j of HOUSTON_ROUTE.intersections) {
       const road=this.add.tileSprite(0,0,W,116,"road-tile").setOrigin(0,.5).setDepth(.65);
@@ -820,7 +819,7 @@ class RouteScene extends Phaser.Scene {
       const canopy=this.streetCanopies.get(p.id);
       if(canopy){
         canopy.setVisible(visible);
-        if(visible){this.styleOak(canopy,p.id,p.sprite.x,y);canopy.setDepth(sceneryOverlayDepth(y));}
+        if(visible){this.styleOak(canopy,p.id,p.sprite.x,y);canopy.setCrop(0,0,OAK_FRAME_WIDTH,58);canopy.setDepth(sceneryOverlayDepth(y));}
       }
     }
     if(this.buildingEdition!==sim.edition){
@@ -851,7 +850,7 @@ class RouteScene extends Phaser.Scene {
       lamp.pool.setPosition(Math.round(p.groundX),Math.round(p.groundY)).setVisible(groundVisible);
       const depths=lampDepths(y),fixtureVisible=y>viewTop-95&&y<viewBottom+100;
       const headVisible=lit&&p.headY>viewTop-8&&p.headY<viewBottom+8;
-      lamp.overhang.setPosition(lamp.x,Math.round(y)).setDepth(depths.overlay).setVisible(fixtureVisible);
+      lamp.overhang.setPosition(lamp.x,Math.round(y)).setCrop(0,0,DAWN.lampWidth,24).setDepth(depths.overlay).setVisible(fixtureVisible);
       // The ground pool remains below every piece of scenery. The lens/halo
       // follow their fixture in both layers, never the global overlay order.
       lamp.halo.setPosition(Math.round(p.headX),Math.round(p.headY)).setDepth(depths.halo).setVisible(headVisible);
@@ -865,9 +864,8 @@ class RouteScene extends Phaser.Scene {
     );
     const available = sim.available();
     this.marker.clear();
-    // Moving hazards may enter a canopy after it was laid out. Raise only
-    // their obscured sprites above the unchanged leaves so the rider always
-    // has a fair visual warning. Keep normal depth outside that envelope.
+    // Keep ground traffic below branches/arms. Pickups remain readable above
+    // foliage and airborne surprises retain their existing visual warning.
     const foregroundDepth=(x:number,y:number,hw:number,hd:number,normal:number)=>canopyHazardDepth(x,y-PLAYER_Y-t*ROAD_SPEED,hw,hd,normal);
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
@@ -908,15 +906,14 @@ class RouteScene extends Phaser.Scene {
         canopy?.setVisible(visible);
         if(visible){
           this.styleOak(a.sprite,h.id,x,y);this.oakShadow(h.id,x,y);
-          if(canopy){this.styleOak(canopy,h.id,x,y);canopy.setDepth(sceneryOverlayDepth(y));}
+          if(canopy){this.styleOak(canopy,h.id,x,y);canopy.setCrop(0,0,OAK_FRAME_WIDTH,58);canopy.setDepth(sceneryOverlayDepth(y));}
         }
       }
       if(pose) {
         const visual=trafficVisual(editionTraffic(h,sim.edition,sim.editionHazard.kind),i,pose.angle);
         if(a.sprite.texture.key!==visual.key) a.sprite.setTexture(visual.key);
         a.sprite.setAngle(visual.angle);
-        const bounds=a.sprite.getBounds();
-        a.sprite.setDepth(foregroundDepth(x,y,bounds.width/2,bounds.height/2,5));
+        a.sprite.setDepth(5);
         if(!lit)a.sprite.clearTint();
         if(visible&&lit){
           // Strongest nearby pool only; traffic silhouettes stay crisp.
@@ -935,12 +932,12 @@ class RouteScene extends Phaser.Scene {
 
     }
     const story = sim.storyPose(), storyPoses=sim.storyPoses();
-    this.storyLights.clear().setDepth(storyPoses.some(p=>foregroundDepth(p.x,p.y,SUV_WIDTH/2,SUV_LENGTH/2,6.6)>8)?8.86:6.7);
+    this.storyLights.clear().setDepth(6.7);
     for(const [i,suv] of this.storySUVs.entries()){
       const p=storyPoses[i];
       const visible=!!p&&p.y>viewTop-SUV_LENGTH/2-10&&p.y<viewBottom+SUV_LENGTH/2+10;
       suv.setVisible(visible);if(!p)continue;
-      suv.setPosition(p.x,p.y).setAngle(p.angle).setDepth(foregroundDepth(p.x,p.y,SUV_WIDTH/2,SUV_LENGTH/2,6.6));
+      suv.setPosition(p.x,p.y).setAngle(p.angle).setDepth(6.6);
       if(visible&&p.light&&!matchMedia("(prefers-reduced-motion: reduce)").matches)
         this.storyLights.fillStyle(p.light==="blue"?0x76c8ff:0xf36754,.95).fillRect(p.x+(p.light==="blue"?-10:2)*CAR_MULTIPLIER,p.y-11*CAR_MULTIPLIER,8*CAR_MULTIPLIER,3*CAR_MULTIPLIER);
     }
@@ -950,7 +947,7 @@ class RouteScene extends Phaser.Scene {
     const specialVisible=sim.mode!=="title" && surprise.kind!=="train" && special.visible && special.x > -150 && special.x < W+150 && special.y > viewTop-125 && special.y < viewBottom+125;
     this.special.setVisible(specialVisible).setTexture(surprise.kind==="gullwing"?"delorean-front":"edition-"+surprise.kind)
       .setDisplaySize(special.width,special.height).setRotation(surprise.kind==="gullwing"?0:special.angle)
-      .setPosition(special.x,special.y-special.altitude).setDepth(foregroundDepth(special.x,special.y,special.width/2,special.height/2,5.5));
+      .setPosition(special.x,special.y-special.altitude).setDepth(special.altitude>0?foregroundDepth(special.x,special.y-special.altitude,special.width/2,special.height/2,5.5):5.5);
     const train=waiting?sim.trainPoses():[];
     const engine=train[0];
     this.railEngine.setVisible(!!engine&&engine.x>-150&&engine.x<W+150);

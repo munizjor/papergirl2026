@@ -480,3 +480,24 @@ test("the drawn bicycle hop is 80% lower without altering existing arcade cleara
  assert.ok(highest>11&&highest<=11.6+.001);
  assert.equal(s.jumpVisualHeight(),0);
 });
+
+test("car contact beneath a tree canopy never costs a life, but exposed contact still does",()=>{
+ const probe=new Simulation(()=>0.5);probe.start();
+ let covered:{id:string;t:number;x:number}|undefined,clear:{id:string;t:number;x:number}|undefined;
+ for(let t=20;t<45;t+=.05){
+  for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car")){
+   const p=probe.trafficCarPose(h,t);
+   if(p.x<195||p.x>445||!carOverlapsRider(p,p.x))continue;
+   const sample={id:h.id,t,x:p.x};
+   if(canopyObscures(p.x,-t*90,9,15))covered??=sample;
+   else clear??=sample;
+  }
+  if(covered&&clear)break;
+ }
+ assert.ok(covered&&clear);
+ for(const [fixture,hidden] of [[covered,true],[clear,false]] as const){
+  const s=new Simulation(()=>0.5);s.start();s.time=fixture.t-STEP;s.x=fixture.x;s.invuln=0;
+  s.tick(STEP,idle);
+  assert.equal(s.hit.has(fixture.id),!hidden,fixture.id);
+ }
+});

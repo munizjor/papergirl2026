@@ -475,7 +475,7 @@ export class Simulation {
         this.animalX.set(h.id, x + Math.max(-step, Math.min(step, goal - x)));
       }
       if (this.hit.has(h.id)||this.clearedCars.has(h.id)) continue;
-      const overlaps=h.kind === "car" ? carOverlapsRider(this.trafficCarPose(h),this.x) :
+      const overlaps=h.kind === "car" ? carOverlapsRider(this.trafficCarPose(h),this.x)&&!canopyObscures(this.x,-this.time*ROAD_SPEED,9,15) :
          h.kind==="tree" ? oakRootOverlapsRider(h.id,this.hazardX(h),this.hazardY(h),this.edition,this.x,PLAYER_Y)&&!canopyObscures(this.x,-this.time*ROAD_SPEED,9,15,h.id) :
          (isAnimal(h) ? this.chasing(h) : Math.abs(this.hazardY(h) - PLAYER_Y) < 15) &&
          Math.abs(this.x - this.hazardX(h)) < (isAnimal(h) ? 20 : 19);
@@ -498,7 +498,7 @@ export class Simulation {
     // formation is intentionally scripted and cannot interrupt its own ending.
     if(this.warning&&!this.terminalLatched){
       const w=this.warning,id="story-suv-"+w.stage;
-      if(!this.hit.has(id)&&!this.clearedCars.has(id)&&carOverlapsRider({x:w.x,y:w.y,angle:0,halfWidth:SUV_WIDTH/2+7,halfDepth:SUV_LENGTH/2+6},this.x)){
+      if(!this.hit.has(id)&&!this.clearedCars.has(id)&&carOverlapsRider({x:w.x,y:w.y,angle:0,halfWidth:SUV_WIDTH/2+7,halfDepth:SUV_LENGTH/2+6},this.x)&&!canopyObscures(this.x,-this.time*ROAD_SPEED,9,15)){
         if(this.jumpHeight()>=CAR_CLEARANCE){this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR"});}
         else if(this.invuln===0){this.hit.add(id);this.beginRecovery("WATCH OUT SUV");return;}
       }
@@ -506,7 +506,8 @@ export class Simulation {
     const special=this.editionHazard, pose=this.editionPose(), id="edition-hazard";
     if(special.kind!=="train"&&pose.visible&&!this.hit.has(id)&&!this.clearedCars.has(id)&&
        Math.abs(this.x-pose.x)<special.halfWidth+10&&
-       Math.abs(PLAYER_Y-pose.y)<special.halfDepth+10){
+       Math.abs(PLAYER_Y-pose.y)<special.halfDepth+10&&
+       (pose.altitude>0||!canopyObscures(this.x,-this.time*ROAD_SPEED,9,15))){
       if(this.jumpHeight()>=special.clearance){
         this.clearedCars.add(id);this.signals.push({kind:"jump",text:"JUMP CLEAR!"});
       }else if(this.invuln===0&&!this.terminalLatched){

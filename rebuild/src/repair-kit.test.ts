@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {test} from "node:test";
 import {Simulation, STEP, isSidewalk} from "./sim.ts";
-import {HOUSTON_ROUTE,EDGE_PROPS,protectedRoad,type RefillBundle} from "./extended-route.ts";
+import {HOUSTON_ROUTE,EDGE_PROPS,protectedRoad,canopyObscures,type RefillBundle} from "./extended-route.ts";
 function getKit(s:Simulation):RefillBundle|null{return s.repairKit;}
 const idle={left:false,right:false,throw:false,jump:false};
 function bump(s:Simulation,i=0){
@@ -43,10 +43,11 @@ test("fatal hit, route end, and full health cancel pending repair",()=>{
  s.start();bump(s);s.time=149.99;tick(s,2.7);assert.equal(s.mode,"results");assert.equal(s.repairKit,null);
  s.start();bump(s);s.lives=5;tick(s,8);assert.equal(s.repairKit,null);
 });
-test("all ordinary car hit positions before the late finish can find a clear visible kit within 5–10 active seconds",()=>{
+test("all exposed ordinary car hit positions before the late finish can find a clear visible kit within 5–10 active seconds",()=>{
  for(const h of HOUSTON_ROUTE.hazards.filter(h=>h.kind==="car"&&!h.movement&&h.at<137)){
   const s=new Simulation(()=>.42);s.start();s.setStoryViewport(-100,500);
   s.time=h.at-STEP;s.x=s.hazardBaseX(h);s.tick(STEP,idle);
+  if(canopyObscures(s.x,-s.time*90,9,15)){assert.equal(s.lives,5,h.id);assert.equal(s.repairKit,null);continue;}
   assert.equal(s.lives,4,h.id);s.x=320;s.invuln=100;
   let active=0;
   while(active<10.1&&!s.repairUsed&&s.mode==="playing"){

@@ -164,8 +164,8 @@ const canopyEnvelopes=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...hazards.filte
 export function canopyObscures(x:number,routeY:number,halfWidth:number,halfDepth:number,excludeId?:string){
  return canopyEnvelopes.some(o=>o.id!==excludeId&&x+halfWidth>o.left&&x-halfWidth<o.right&&routeY+halfDepth>o.top&&routeY-halfDepth<o.bottom);
 }
-// Render moving hazards above the foliage only while their footprint is
-// obscured. Normal depth is restored outside those leafy pockets.
+// Keep pickups and airborne warnings legible if foliage covers them. Ground
+// vehicles stay beneath branches and lamp arms; obscured contact is harmless.
 export function canopyHazardDepth(x:number,routeY:number,halfWidth:number,halfDepth:number,normal:number){
  return canopyObscures(x,routeY,halfWidth,halfDepth)?8.85:normal;
 }

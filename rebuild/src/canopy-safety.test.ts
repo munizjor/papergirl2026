@@ -23,7 +23,7 @@ test("all 74 tree positions remain byte-for-byte identical to the previous route
  const trees=JSON.stringify([...EDGE_PROPS.filter(p=>p.kind==="tree"),...HOUSTON_ROUTE.hazards.filter(p=>p.kind==="tree")]);
  assert.equal(createHash("sha256").update(trees).digest("hex"),"f1bb167e4c4cd7b06a6c6e445fccd4ea4db4b9c79349ae84ec0d3ad69898d138");
 });
-test("moving vehicles and pickups become visible in front of branches but retain normal depth elsewhere",()=>{
+test("pickups and airborne warning sprites remain visible in front of branches",()=>{
  const p=EDGE_PROPS.find(p=>p.id==="prop-17-left")!;
  const r=oakCanopyBounds(p.id,p.x,-p.at*90,1);
  assert.ok(canopyHazardDepth((r.left+r.right)/2,(r.top+r.bottom)/2,25,35,5)>8.8);
