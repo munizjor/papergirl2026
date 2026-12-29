@@ -10,7 +10,7 @@ import { TitleAudio, type MusicCue } from "./title-audio.ts";
 import { drawRailroad, drawRailroadSigns, drawFreightCars } from "./railroad.ts";
 import { runConfig, formatLives } from "./run-config.ts";
 import { ControlState, bindControlButtons, type ControlRole } from "./controls.ts";
-import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, canopyHazardDepth, refillBundleY, railroadCrossingY, type Building } from "./extended-route.ts";
+import { HOUSTON_ROUTE, BUILDINGS, EDGE_PROPS, EDITION_HAZARDS, RAILROAD_CROSSINGS, DELIVERY_GOAL, STARTING_PAPERS, canopyHazardDepth, pickupVisual, refillBundleY, railroadCrossingY, type Building } from "./extended-route.ts";
 import { DAWN,dawnEnabled,dawnVisible,lampPose,lampDepths,poolPixels,lightWeight,dawnVehicleTint } from "./lighting.ts";
 import { oakVisual,sceneryGroundDepth,sceneryOverlayDepth,OAK_FRAME_WIDTH,OAK_FRAME_HEIGHT,RAIL_PERCH_OAK_IDS } from "./oaks.ts";
 import { buildingFrame, buildingLandmarkName, buildingDisplayWidth, buildingWalkway, walkwayPoints, walkwayOutline, BUILDING_FRAME_WIDTH, BUILDING_FRAME_HEIGHT } from "./buildings.ts";
@@ -864,8 +864,8 @@ class RouteScene extends Phaser.Scene {
     );
     const available = sim.available();
     this.marker.clear();
-    // Keep ground traffic below branches/arms. Pickups remain readable above
-    // foliage and airborne surprises retain their existing visual warning.
+    // Ground traffic and pickups stay below branches/arms. Airborne surprises
+    // retain their existing visual warning.
     const foregroundDepth=(x:number,y:number,hw:number,hd:number,normal:number)=>canopyHazardDepth(x,y-PLAYER_Y-t*ROAD_SPEED,hw,hd,normal);
     for (const s of HOUSTON_ROUTE.subscribers) {
       const a = this.houses.get(s.id)!;
@@ -957,14 +957,25 @@ class RouteScene extends Phaser.Scene {
       .setDisplaySize(Math.max(12,special.width*.7),Math.max(8,special.height*.27));
     const railWarning=!!sim.railroadWarning&&sim.mode!=="title";
 
+    // A restrained pixel arrow sits just beyond a covered pickup; the
+    // actual paper stack or brick-red case is always on the ground below leaves.
+    const drawPickupCue=(x:number,y:number,color:number)=>{
+      if(sim.mode==="title")return;
+      x=Math.round(x);y=Math.round(y)+21;
+      this.marker.fillStyle(0x172c29,.9).fillTriangle(x,y-8,x-9,y+2,x+9,y+2);
+      this.marker.fillStyle(color,1).fillTriangle(x,y-5,x-5,y,x+5,y);
+    };
     for (const [i, b] of HOUSTON_ROUTE.bundles.entries()) {
-      const y=refillBundleY(b,t);
-      this.bundles[i].setPosition(b.x,Math.round(y)).setDepth(foregroundDepth(b.x,y,19,18,3))
-        .setVisible(!sim.collected.has(i)&&y>viewTop-20&&y<viewBottom+20);
+      const y=refillBundleY(b,t),visual=pickupVisual("papers",b.x,y-PLAYER_Y-t*ROAD_SPEED);
+      const visible=!sim.collected.has(i)&&y>viewTop-20&&y<viewBottom+20;
+      this.bundles[i].setPosition(b.x,Math.round(y)).setDepth(visual.depth).setVisible(visible);
+      if(visible&&visual.concealed)drawPickupCue(b.x,y,0xf5e8a9);
     }
     const kit=sim.repairKit,kY=kit?refillBundleY(kit,t):0;
     const showKit=!!kit&&(sim.mode==="playing"||sim.mode==="paused")&&kY>viewTop-25&&kY<viewBottom+25;
-    const g=this.repairCase;g.clear().setVisible(showKit).setDepth(kit?foregroundDepth(kit.x,kY,19,18,5.15):5.15);
+    const kitVisual=pickupVisual("repair",kit?.x??0,kY-PLAYER_Y-t*ROAD_SPEED);
+    const g=this.repairCase;g.clear().setVisible(showKit).setDepth(kitVisual.depth);
+    if(kit&&showKit&&kitVisual.concealed)drawPickupCue(kit.x,kY,0xf3a477);
     if(kit&&showKit){
       const x=Math.round(kit.x),y=Math.round(kY),c=REPAIR_COLORS;
       g.fillStyle(0x132d2d,.42).fillEllipse(x,y+9,32,9);

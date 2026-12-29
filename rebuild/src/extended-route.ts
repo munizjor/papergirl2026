@@ -164,11 +164,17 @@ const canopyEnvelopes=[...EDGE_PROPS.filter(p=>p.kind==="tree"),...hazards.filte
 export function canopyObscures(x:number,routeY:number,halfWidth:number,halfDepth:number,excludeId?:string){
  return canopyEnvelopes.some(o=>o.id!==excludeId&&x+halfWidth>o.left&&x-halfWidth<o.right&&routeY+halfDepth>o.top&&routeY-halfDepth<o.bottom);
 }
-// Keep pickups and airborne warnings legible if foliage covers them. Ground
-// vehicles stay beneath branches and lamp arms; obscured contact is harmless.
+// Keep airborne warnings legible if foliage covers them. Ground vehicles
+// and pickups stay beneath branches and lamp arms.
 export function canopyHazardDepth(x:number,routeY:number,halfWidth:number,halfDepth:number,normal:number){
  return canopyObscures(x,routeY,halfWidth,halfDepth)?8.85:normal;
 }
+// Ground props never float above foliage. A small guidance chevron (not the
+// pickup sprite) tells the rider where to steer when leaves conceal it.
+export function pickupVisual(kind:"papers"|"repair",x:number,routeY:number){
+ return {depth:kind==="papers"?3:5.15,concealed:canopyObscures(x,routeY,19,18)};
+}
+
 // Preserve all 74 oaks exactly where they were planted. Move only the
 // small collidable props whose ground positions would be concealed.
 for(let i=0;i<EDGE_PROPS.length;i++){
